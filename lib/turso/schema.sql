@@ -119,3 +119,29 @@ CREATE TABLE IF NOT EXISTS recipe_tags (
   PRIMARY KEY (recipe_id, tag_id)
 );
 CREATE INDEX IF NOT EXISTS idx_recipe_tags_tag ON recipe_tags(tag_id);
+
+-- ======================
+-- FAVORITE_RECIPES (many-to-many utilisateur ↔ recettes favorites)
+-- Repris des migrations Supabase 002/004/007/008 : propriété stricte
+-- (chaque requête doit filtrer sur user_id = l'utilisateur courant).
+-- ======================
+CREATE TABLE IF NOT EXISTS favorite_recipes (
+  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, recipe_id)
+);
+CREATE INDEX IF NOT EXISTS idx_favorite_recipes_user ON favorite_recipes(user_id);
+
+-- ======================
+-- FAVORITE_MENUS (un menu favori par utilisateur)
+-- recipe_ids : tableau Postgres UUID[] -> JSON text ; parser/sérialiser en app code.
+-- ======================
+CREATE TABLE IF NOT EXISTS favorite_menus (
+  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  recipe_ids TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
