@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getUser } from "@/lib/supabase/server";
+import { getUser } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
 import { z } from "zod";
 
 const updateProfileSchema = z.object({
@@ -9,36 +10,17 @@ const updateProfileSchema = z.object({
 
 // GET - Fetch current user profile
 export async function GET() {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  try {
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .single();
-
-    if (error) {
-      throw error;
-    }
-
-    return NextResponse.json({ profile });
-  } catch {
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json({ profile: user });
 }
 
 // PATCH - Update current user profile
 export async function PATCH(request: NextRequest) {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -49,30 +31,32 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const validated = updateProfileSchema.parse(body);
 
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .update({
-        ...validated,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", user.id)
-      .select()
-      .single();
-
-    if (error) {
-      throw error;
+    const fields: string[] = [];
+    const args: (string | number | null)[] = [];
+    if (validated.display_name !== undefined) {
+      fields.push("display_name = ?");
+      args.push(validated.display_name);
     }
+    if (validated.show_images !== undefined) {
+      fields.push("show_images = ?");
+      args.push(validated.show_images ? 1 : 0);
+    }
+    fields.push("updated_at = datetime('now')");
+    args.push(user.id);
 
-    return NextResponse.json({ profile });
+    const result = await getDb().execute({
+      sql: `UPDATE users SET ${fields.join(", ")} WHERE id = ?
+            RETURNING id, email, display_name, role, show_images, created_at, updated_at`,
+      args,
+    });
+
+    return NextResponse.json({ profile: result.rows[0] });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });
     }
     console.error("Profile update error:", error);
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json(
-      { error: message },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

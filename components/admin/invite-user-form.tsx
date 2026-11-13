@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Send } from "lucide-react";
+import { Send, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,7 @@ export function InviteUserForm() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"user" | "admin">("user");
   const [isLoading, setIsLoading] = useState(false);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,13 +39,14 @@ export function InviteUserForm() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || "Erreur lors de l'envoi de l'invitation");
+        throw new Error(data.error || "Erreur lors de la création de l'invitation");
       }
 
       setEmail("");
       setRole("user");
-      toast.success("Invitation envoyée", {
-        description: `Un email d'invitation a été envoyé à ${trimmedEmail}.`,
+      setInviteUrl(data.inviteUrl);
+      toast.success("Invitation créée", {
+        description: "Transmettez le lien ci-dessous à la personne invitée.",
       });
       router.refresh();
     } catch (err) {
@@ -84,8 +86,23 @@ export function InviteUserForm() {
       </div>
       <Button type="submit" disabled={isLoading || !email.trim()}>
         <Send className="h-4 w-4 mr-2" />
-        {isLoading ? "Envoi..." : "Envoyer l'invitation"}
+        {isLoading ? "Création..." : "Créer l'invitation"}
       </Button>
+      {inviteUrl && (
+        <div className="flex gap-2">
+          <Input readOnly value={inviteUrl} className="font-mono text-sm" />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              navigator.clipboard.writeText(inviteUrl);
+              toast.success("Lien copié");
+            }}
+          >
+            <Copy className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

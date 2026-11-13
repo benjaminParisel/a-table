@@ -3,26 +3,28 @@
 Voir `tasks/plan.md` pour le contexte complet.
 
 ## Phase 0 — Fondations
-- [ ] `lib/turso/client.ts` (client libSQL, fichier local en dev / URL+token en prod)
-- [ ] `lib/turso/schema.sql` (users, sessions, login_attempts, invites, categories, tags, recipes, recipe_tags)
-- [ ] Script de migration de données Postgres → Turso
-- [ ] Vérif : schéma s'applique sur un fichier local, insert de test par table
+- [x] `lib/turso/client.ts` (client libSQL, fichier local en dev / URL+token en prod)
+- [x] `lib/turso/schema.sql` (users, sessions, login_attempts, invites, categories, tags, recipes, recipe_tags)
+- [ ] Script de migration de données Postgres → Turso (reporté en phase 3, besoin des creds Supabase réelles)
+- [x] Vérif : schéma s'applique sur un fichier local, insert de test par table (`scripts/verify-phase0.mjs`)
 
 ## Phase 1 — Auth core
-- [ ] `lib/turso/auth.ts` : hash/verify (scrypt), signIn/signOut, getUser/getProfile/isAdmin
-- [ ] Rate limiting login (table `login_attempts`)
-- [ ] Cookies httpOnly/secure/sameSite + expiration glissante
-- [ ] `proxy.ts` + `lib/turso/proxy.ts` (remplace `lib/supabase/proxy.ts`)
-- [ ] `app/(auth)/login/page.tsx` → poste vers `POST /api/auth/login`
-- [ ] `POST /api/auth/logout`
-- [ ] Vérif manuelle : login ok/ko, page protégée, logout, re-accès bloqué, verrouillage après 6 échecs
+- [x] `lib/turso/auth.ts` : hash/verify (scrypt), signIn/signOut, getUser/getProfile/isAdmin
+- [x] Rate limiting login (table `login_attempts`)
+- [x] Cookies httpOnly/secure/sameSite + expiration glissante
+- [x] `proxy.ts` + `lib/turso/proxy.ts` (remplace `lib/supabase/proxy.ts`)
+- [x] `app/(auth)/login/page.tsx` → poste vers `POST /api/auth/login`
+- [x] `POST /api/auth/logout`
+- [x] Vérif manuelle : login ok/ko, page protégée, logout, re-accès bloqué, verrouillage après 6 échecs
 
 ## Phase 2 — Admin & compte
-- [ ] Table `invites` + `app/api/admin/invite` génère un lien à usage unique
-- [ ] `app/(auth)/invite/[token]/page.tsx` (définir mot de passe, consomme le token)
-- [ ] `app/api/admin/users/[id]` réécrit (patch rôle / delete), garde-fous auto-modif conservés
-- [ ] `app/api/profile/password` : vérif ancien mot de passe via `verifyPassword()`
-- [ ] Vérif : invite → accept → login ; changement de rôle ; suppression d'un autre utilisateur
+- [x] Table `invites` + `app/api/admin/invite` génère un lien à usage unique
+- [x] `app/(auth)/invite/[token]/page.tsx` (définir mot de passe, consomme le token)
+- [x] `app/api/admin/users/[id]` réécrit (patch rôle / delete), garde-fous auto-modif conservés
+- [x] `app/api/profile/password` : vérif ancien mot de passe via `verifyPassword()`
+- [x] `app/api/profile` (GET/PATCH) portée vers Turso
+- [x] Vérif : invite → accept (auto-login) → token à usage unique ; changement de rôle ; auto-modif/suppression bloquées ; suppression d'un autre utilisateur
+- [x] Bug trouvé et corrigé en testant : `RETURNING *` / `SELECT *` exposaient `password_hash` dans les réponses JSON (profile PATCH, admin role PATCH, liste admin) — colonnes explicites partout maintenant
 
 ## Phase 3 — Portage des données
 - [ ] `app/api/categories`, `app/api/tags` (+ `[id]`)

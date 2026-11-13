@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient, isAdmin, getUser } from "@/lib/supabase/server";
+import { isAdmin, getUser } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
 import { z } from "zod";
 
 const updateRoleSchema = z.object({
@@ -18,7 +19,6 @@ export async function PATCH(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  // Empêcher un admin de modifier son propre rôle
   const currentUser = await getUser();
   if (currentUser?.id === id) {
     return NextResponse.json(
@@ -31,35 +31,22 @@ export async function PATCH(
     const body = await request.json();
     const validated = updateRoleSchema.parse(body);
 
-    // Utiliser le client admin pour bypasser les RLS
-    const supabaseAdmin = createAdminClient();
+    const result = await getDb().execute({
+      sql: `UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?
+            RETURNING id, email, display_name, role, show_images, created_at, updated_at`,
+      args: [validated.role, id],
+    });
 
-    const { data, error } = await supabaseAdmin
-      .from("profiles")
-      .update({ role: validated.role })
-      .eq("id", id)
-      .select()
-      .single();
-
-    if (error) {
-      console.error("Error updating role:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    if (!data) {
+    if (result.rows.length === 0) {
       return NextResponse.json({ error: "Utilisateur non trouvé" }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, data });
+    return NextResponse.json({ success: true, data: result.rows[0] });
   } catch (error) {
-    console.error("Unexpected error:", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues[0].message }, { status: 400 });
     }
-    return NextResponse.json(
-      { error: "Erreur interne du serveur" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Erreur interne du serveur" }, { status: 500 });
   }
 }
 
@@ -75,7 +62,6 @@ export async function DELETE(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  // Empêcher un admin de se supprimer lui-même
   const currentUser = await getUser();
   if (currentUser?.id === id) {
     return NextResponse.json(
@@ -84,22 +70,11 @@ export async function DELETE(
     );
   }
 
-  try {
-    const supabaseAdmin = createAdminClient();
+  const result = await getDb().execute({ sql: "DELETE FROM users WHERE id = ?", args: [id] });
 
-    // Supprimer l'utilisateur de auth.users
-    // Le profil sera supprimé automatiquement grâce à ON DELETE CASCADE
-    const { error } = await supabaseAdmin.auth.admin.deleteUser(id);
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ success: true });
-  } catch {
-    return NextResponse.json(
-      { error: "Erreur interne du serveur" },
-      { status: 500 }
-    );
+  if (result.rowsAffected === 0) {
+    return NextResponse.json({ error: "Utilisateur non trouvé" }, { status: 404 });
   }
+
+  return NextResponse.json({ success: true });
 }

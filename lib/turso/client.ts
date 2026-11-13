@@ -11,5 +11,7 @@ export function getDb(): Client {
   client = createClient(
     url.startsWith("file:") ? { url } : { url, authToken }
   );
+  // SQLite n'applique pas les ON DELETE CASCADE/SET NULL sans ce pragma.
+  void client.execute("PRAGMA foreign_keys = ON");
   return client;
 }

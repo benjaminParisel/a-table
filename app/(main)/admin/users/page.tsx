@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { isAdmin, createClient, getUser } from "@/lib/supabase/server";
+import { isAdmin, getUser } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InviteUserForm } from "@/components/admin/invite-user-form";
 import { UserRoleSelect } from "@/components/admin/user-role-select";
@@ -13,15 +14,13 @@ export default async function AdminUsersPage() {
     redirect("/recipes");
   }
 
-  const supabase = await createClient();
   const currentUser = await getUser();
 
-  const { data } = await supabase
-    .from("profiles")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  const users = data as Profile[] | null;
+  const { rows } = await getDb().execute(
+    `SELECT id, email, display_name, role, show_images, created_at, updated_at
+     FROM users ORDER BY created_at DESC`
+  );
+  const users = rows as unknown as Profile[];
 
   return (
     <div className="space-y-6">
@@ -33,7 +32,7 @@ export default async function AdminUsersPage() {
         <CardHeader>
           <CardTitle>Inviter un utilisateur</CardTitle>
           <CardDescription>
-            Envoyez une invitation par email. L&apos;utilisateur recevra un lien pour créer son compte.
+            Créez un lien d&apos;invitation à usage unique et transmettez-le vous-même à la personne.
           </CardDescription>
         </CardHeader>
         <CardContent>
