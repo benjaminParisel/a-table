@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getUser } from "@/lib/supabase/server";
-import { invalidateRecipesCache } from "@/lib/cache";
+import { getUser } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
+import { invalidateRecipesCache, getCategories } from "@/lib/cache";
 import { slugify } from "@/lib/utils";
 import { z } from "zod";
 
@@ -18,36 +19,52 @@ const recipeSchema = z.object({
   created_by: z.string().uuid().optional(),
 });
 
+async function fetchTags(recipeId: string) {
+  const result = await getDb().execute({
+    sql: `SELECT t.* FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id WHERE rt.recipe_id = ?`,
+    args: [recipeId],
+  });
+  return result.rows;
+}
+
+async function fetchAuthor(userId: string | null) {
+  if (!userId) return null;
+  const result = await getDb().execute({
+    sql: "SELECT id, email, display_name, role, show_images, created_at, updated_at FROM users WHERE id = ?",
+    args: [userId],
+  });
+  return result.rows[0] ?? null;
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data, error } = await supabase
-    .from("recipes")
-    .select(
-      `
-      *,
-      category:categories(*),
-      tags:recipe_tags(tag:tags(*)),
-      author:profiles(*)
-    `
-    )
-    .eq("id", id)
-    .single();
+  const result = await getDb().execute({
+    sql: "SELECT * FROM recipes WHERE id = ?",
+    args: [id],
+  });
+  const recipe = result.rows[0];
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 404 });
+  if (!recipe) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ data });
+  const [tags, author, categories] = await Promise.all([
+    fetchTags(id),
+    fetchAuthor(recipe.created_by as string | null),
+    getCategories(),
+  ]);
+  const category = (categories ?? []).find((c) => c.id === recipe.category_id) ?? null;
+
+  return NextResponse.json({ data: { ...recipe, category, tags, author } });
 }
 
 export async function PUT(
@@ -55,7 +72,6 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -67,65 +83,60 @@ export async function PUT(
     const validated = recipeSchema.parse(body);
     const { tag_ids, ...recipeData } = validated;
 
-    // Get current recipe
-    const { data: current } = await supabase
-      .from("recipes")
-      .select("title, slug")
-      .eq("id", id)
-      .single();
+    const db = getDb();
+
+    const currentResult = await db.execute({
+      sql: "SELECT title, slug FROM recipes WHERE id = ?",
+      args: [id],
+    });
+    const current = currentResult.rows[0];
 
     if (!current) {
       return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
     }
 
-    // Generate new slug if title changed
-    let slug = current.slug;
+    let slug = current.slug as string;
     if (validated.title !== current.title) {
       slug = slugify(validated.title);
-      const { data: existing } = await supabase
-        .from("recipes")
-        .select("slug")
-        .eq("slug", slug)
-        .neq("id", id)
-        .single();
-
-      if (existing) {
+      const existing = await db.execute({
+        sql: "SELECT slug FROM recipes WHERE slug = ? AND id != ?",
+        args: [slug, id],
+      });
+      if (existing.rows.length > 0) {
         slug = `${slug}-${Date.now()}`;
       }
     }
 
-    // Update recipe
-    const { data: recipe, error: recipeError } = await supabase
-      .from("recipes")
-      .update({
-        ...recipeData,
+    const result = await db.execute({
+      sql: `UPDATE recipes SET
+              title = ?, description = ?, ingredients = ?, instructions = ?,
+              prep_time = ?, cook_time = ?, servings = ?, image_url = ?,
+              category_id = ?, slug = ?, updated_at = datetime('now')
+            WHERE id = ? RETURNING *`,
+      args: [
+        recipeData.title,
+        recipeData.description ?? null,
+        recipeData.ingredients ?? null,
+        recipeData.instructions ?? null,
+        recipeData.prep_time ?? null,
+        recipeData.cook_time ?? null,
+        recipeData.servings,
+        recipeData.image_url ?? null,
+        recipeData.category_id,
         slug,
-      })
-      .eq("id", id)
-      .select()
-      .single();
+        id,
+      ],
+    });
+    const recipe = result.rows[0];
 
-    if (recipeError) {
-      return NextResponse.json({ error: recipeError.message }, { status: 500 });
-    }
-
-    // Update tags
     if (tag_ids !== undefined) {
-      // Remove existing tags
-      await supabase.from("recipe_tags").delete().eq("recipe_id", id);
-
-      // Add new tags
-      if (tag_ids.length > 0) {
-        const tagInserts = tag_ids.map((tag_id) => ({
-          recipe_id: id,
-          tag_id,
-        }));
-
-        await supabase.from("recipe_tags").insert(tagInserts);
+      const ops = [{ sql: "DELETE FROM recipe_tags WHERE recipe_id = ?", args: [id] }];
+      for (const tag_id of tag_ids) {
+        ops.push({ sql: "INSERT INTO recipe_tags (recipe_id, tag_id) VALUES (?, ?)", args: [id, tag_id] });
       }
+      await db.batch(ops);
     }
 
-    // Invalidate cache for all users
     invalidateRecipesCache();
 
     return NextResponse.json({ data: recipe });
@@ -145,20 +156,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { error } = await supabase.from("recipes").delete().eq("id", id);
+  await getDb().execute({ sql: "DELETE FROM recipes WHERE id = ?", args: [id] });
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  // Invalidate cache for all users
   invalidateRecipesCache();
 
   return NextResponse.json({ success: true });

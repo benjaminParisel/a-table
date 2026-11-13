@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/turso/client";
+import { getCategories, getTags } from "@/lib/cache";
 import { RecipeForm } from "@/components/recipes/recipe-form";
-import type { Recipe, Tag, Category } from "@/types";
+import type { Recipe, Tag } from "@/types";
 
 interface RecipeWithTags extends Recipe {
   tags: { tag: Tag }[];
@@ -13,32 +14,34 @@ export default async function EditRecipePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
+  const db = getDb();
 
-  const [recipeResult, categoriesResult, tagsResult, profilesResult] = await Promise.all([
-    supabase
-      .from("recipes")
-      .select(
-        `
-        *,
-        tags:recipe_tags(tag:tags(*))
-      `
-      )
-      .eq("id", id)
-      .single(),
-    supabase.from("categories").select("*").order("display_order"),
-    supabase.from("tags").select("*").order("name"),
-    supabase.from("profiles").select("id, display_name, email").order("display_name"),
+  const [recipeResult, recipeTagsResult, categories, tags, authorsResult] = await Promise.all([
+    db.execute({ sql: "SELECT * FROM recipes WHERE id = ?", args: [id] }),
+    db.execute({
+      sql: "SELECT t.* FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id WHERE rt.recipe_id = ?",
+      args: [id],
+    }),
+    getCategories(),
+    getTags(),
+    db.execute("SELECT id, display_name, email FROM users ORDER BY display_name"),
   ]);
 
-  const recipe = recipeResult.data as RecipeWithTags | null;
-  const categories = categoriesResult.data as Category[] | null;
-  const tags = tagsResult.data as Tag[] | null;
-  const authors = profilesResult.data as { id: string; display_name: string | null; email: string }[] | null;
+  const recipeRow = recipeResult.rows[0];
+  const authors = authorsResult.rows as unknown as {
+    id: string;
+    display_name: string | null;
+    email: string;
+  }[];
 
-  if (!recipe) {
+  if (!recipeRow) {
     notFound();
   }
+
+  const recipe: RecipeWithTags = {
+    ...(recipeRow as unknown as Recipe),
+    tags: recipeTagsResult.rows.map((t) => ({ tag: t as unknown as Tag })),
+  };
 
   const recipeWithTags = {
     id: recipe.id,

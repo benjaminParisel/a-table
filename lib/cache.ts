@@ -1,5 +1,5 @@
 import { revalidateTag } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/turso/client";
 import type { Category, Tag } from "@/types";
 
 // Cache tags for granular invalidation
@@ -11,22 +11,16 @@ export const CACHE_TAGS = {
 
 // Fetch categories (requires authentication)
 export async function getCategories(): Promise<Category[] | null> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("categories")
-    .select("*")
-    .order("display_order");
-  return data as Category[] | null;
+  const { rows } = await getDb().execute(
+    "SELECT * FROM categories ORDER BY display_order"
+  );
+  return rows as unknown as Category[];
 }
 
 // Fetch tags (requires authentication)
 export async function getTags(): Promise<Tag[] | null> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("tags")
-    .select("*")
-    .order("name");
-  return data as Tag[] | null;
+  const { rows } = await getDb().execute("SELECT * FROM tags ORDER BY name");
+  return rows as unknown as Tag[];
 }
 
 // Invalidate cache functions

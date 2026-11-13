@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getUser, isAdmin } from "@/lib/supabase/server";
+import { getUser, isAdmin } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
 import { slugify } from "@/lib/utils";
 import { invalidateCategoriesCache } from "@/lib/cache";
 import { z } from "zod";
@@ -10,27 +11,20 @@ const categorySchema = z.object({
 });
 
 export async function GET() {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data, error } = await supabase
-    .from("categories")
-    .select("*")
-    .order("display_order");
+  const { rows } = await getDb().execute(
+    "SELECT * FROM categories ORDER BY display_order"
+  );
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ data });
+  return NextResponse.json({ data: rows });
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
   const admin = await isAdmin();
 
   if (!admin) {
@@ -43,22 +37,14 @@ export async function POST(request: NextRequest) {
 
     const slug = slugify(validated.name);
 
-    const { data, error } = await supabase
-      .from("categories")
-      .insert({
-        name: validated.name,
-        slug,
-        display_order: validated.display_order || 0,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+    const { rows } = await getDb().execute({
+      sql: `INSERT INTO categories (name, slug, display_order) VALUES (?, ?, ?)
+            RETURNING *`,
+      args: [validated.name, slug, validated.display_order ?? 0],
+    });
 
     invalidateCategoriesCache();
-    return NextResponse.json({ data }, { status: 201 });
+    return NextResponse.json({ data: rows[0] }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });

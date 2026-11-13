@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getProfile } from "@/lib/supabase/server";
+import { getProfile } from "@/lib/turso/auth";
 import { ProfileForm } from "@/components/profile/profile-form";
 import { PasswordForm } from "@/components/profile/password-form";
 import { TagsManager } from "@/components/profile/tags-manager";

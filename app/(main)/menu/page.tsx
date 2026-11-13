@@ -1,31 +1,28 @@
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/turso/client";
 import { MenuGenerator } from "@/components/menu/menu-generator";
 import type { Category } from "@/types";
 
-interface CategoryWithRecipes extends Category {
-  recipes: { count: number }[];
+interface CategoryWithCount extends Category {
+  recipe_count: number;
 }
 
 export default async function MenuPage() {
-  const supabase = await createClient();
+  const { rows } = await getDb().execute(
+    `SELECT c.*, COUNT(r.id) as recipe_count
+     FROM categories c
+     LEFT JOIN recipes r ON r.category_id = c.id
+     GROUP BY c.id
+     ORDER BY c.display_order`
+  );
 
-  // Get categories with recipe count
-  const { data } = await supabase
-    .from("categories")
-    .select("*, recipes(count)")
-    .order("display_order");
-
-  const categories = data as CategoryWithRecipes[] | null;
-
-  const categoriesWithCount =
-    categories?.map((c) => ({
-      id: c.id,
-      name: c.name,
-      slug: c.slug,
-      display_order: c.display_order,
-      created_at: c.created_at,
-      recipe_count: c.recipes?.[0]?.count || 0,
-    })) || [];
+  const categoriesWithCount = rows.map((c) => ({
+    id: c.id as string,
+    name: c.name as string,
+    slug: c.slug as string,
+    display_order: c.display_order as number,
+    created_at: c.created_at as string,
+    recipe_count: Number(c.recipe_count) || 0,
+  })) satisfies CategoryWithCount[];
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">

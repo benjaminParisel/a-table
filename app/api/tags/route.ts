@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getUser } from "@/lib/supabase/server";
+import { getUser } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
 import { slugify } from "@/lib/utils";
 import { invalidateTagsCache } from "@/lib/cache";
 import { z } from "zod";
@@ -9,27 +10,18 @@ const tagSchema = z.object({
 });
 
 export async function GET() {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data, error } = await supabase
-    .from("tags")
-    .select("*")
-    .order("name");
+  const { rows } = await getDb().execute("SELECT * FROM tags ORDER BY name");
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ data });
+  return NextResponse.json({ data: rows });
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -42,21 +34,13 @@ export async function POST(request: NextRequest) {
 
     const slug = slugify(validated.name);
 
-    const { data, error } = await supabase
-      .from("tags")
-      .insert({
-        name: validated.name,
-        slug,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+    const { rows } = await getDb().execute({
+      sql: "INSERT INTO tags (name, slug) VALUES (?, ?) RETURNING *",
+      args: [validated.name, slug],
+    });
 
     invalidateTagsCache();
-    return NextResponse.json({ data }, { status: 201 });
+    return NextResponse.json({ data: rows[0] }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.issues }, { status: 400 });

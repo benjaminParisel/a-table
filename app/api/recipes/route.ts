@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getUser } from "@/lib/supabase/server";
-import { invalidateRecipesCache } from "@/lib/cache";
+import { getUser } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
+import { invalidateRecipesCache, getCategories } from "@/lib/cache";
 import { slugify } from "@/lib/utils";
 import { z } from "zod";
 
@@ -18,7 +19,6 @@ const recipeSchema = z.object({
 });
 
 export async function GET(request: NextRequest) {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -31,46 +31,77 @@ export async function GET(request: NextRequest) {
   const page = parseInt(searchParams.get("page") || "1");
   const limit = parseInt(searchParams.get("limit") || "20");
 
-  let query = supabase
-    .from("recipes")
-    .select(
-      `
-      *,
-      category:categories(*),
-      tags:recipe_tags(tag:tags(*))
-    `,
-      { count: "exact" }
-    )
-    .order("created_at", { ascending: false })
-    .range((page - 1) * limit, page * limit - 1);
+  const db = getDb();
+  const where: string[] = [];
+  const args: (string | number)[] = [];
 
   if (search) {
-    query = query.or(
-      `title.ilike.%${search}%,ingredients.ilike.%${search}%`
-    );
+    where.push("(title LIKE ? OR ingredients LIKE ?)");
+    args.push(`%${search}%`, `%${search}%`);
   }
 
   if (category) {
-    query = query.eq("categories.slug", category);
+    where.push("category_id IN (SELECT id FROM categories WHERE slug = ?)");
+    args.push(category);
   }
 
-  const { data, error, count } = await query;
+  const whereClause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+  const countResult = await db.execute({
+    sql: `SELECT COUNT(*) as count FROM recipes ${whereClause}`,
+    args,
+  });
+  const count = Number(countResult.rows[0]?.count ?? 0);
+
+  const recipesResult = await db.execute({
+    sql: `SELECT * FROM recipes ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+    args: [...args, limit, (page - 1) * limit],
+  });
+
+  const recipeIds = recipesResult.rows.map((r) => r.id as string);
+  const [tagsByRecipe, categories] = await Promise.all([
+    fetchTagsByRecipe(recipeIds),
+    getCategories(),
+  ]);
+  const categoryById = new Map((categories ?? []).map((c) => [c.id, c]));
+
+  const data = recipesResult.rows.map((r) => ({
+    ...r,
+    category: categoryById.get(r.category_id as string) ?? null,
+    tags: tagsByRecipe.get(r.id as string) ?? [],
+  }));
 
   return NextResponse.json({
     data,
-    total: count || 0,
+    total: count,
     page,
     limit,
-    totalPages: Math.ceil((count || 0) / limit),
+    totalPages: Math.ceil(count / limit),
   });
 }
 
+async function fetchTagsByRecipe(recipeIds: string[]) {
+  const map = new Map<string, unknown[]>();
+  if (recipeIds.length === 0) return map;
+
+  const placeholders = recipeIds.map(() => "?").join(",");
+  const result = await getDb().execute({
+    sql: `SELECT rt.recipe_id, t.* FROM recipe_tags rt
+          JOIN tags t ON t.id = rt.tag_id
+          WHERE rt.recipe_id IN (${placeholders})`,
+    args: recipeIds,
+  });
+
+  for (const row of result.rows) {
+    const recipeId = row.recipe_id as string;
+    const { recipe_id: _recipeId, ...tag } = row;
+    if (!map.has(recipeId)) map.set(recipeId, []);
+    map.get(recipeId)!.push(tag);
+  }
+  return map;
+}
+
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -82,44 +113,48 @@ export async function POST(request: NextRequest) {
     const validated = recipeSchema.parse(body);
     const { tag_ids, ...recipeData } = validated;
 
-    // Generate unique slug
-    let slug = slugify(validated.title);
-    const { data: existing } = await supabase
-      .from("recipes")
-      .select("slug")
-      .eq("slug", slug)
-      .single();
+    const db = getDb();
 
-    if (existing) {
+    let slug = slugify(validated.title);
+    const existing = await db.execute({
+      sql: "SELECT slug FROM recipes WHERE slug = ?",
+      args: [slug],
+    });
+    if (existing.rows.length > 0) {
       slug = `${slug}-${Date.now()}`;
     }
 
-    // Create recipe
-    const { data: recipe, error: recipeError } = await supabase
-      .from("recipes")
-      .insert({
-        ...recipeData,
+    const result = await db.execute({
+      sql: `INSERT INTO recipes
+              (title, description, ingredients, instructions, prep_time, cook_time,
+               servings, image_url, category_id, created_by, slug)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            RETURNING *`,
+      args: [
+        recipeData.title,
+        recipeData.description ?? null,
+        recipeData.ingredients ?? null,
+        recipeData.instructions ?? null,
+        recipeData.prep_time ?? null,
+        recipeData.cook_time ?? null,
+        recipeData.servings,
+        recipeData.image_url ?? null,
+        recipeData.category_id,
+        user.id,
         slug,
-        created_by: user.id,
-      })
-      .select()
-      .single();
+      ],
+    });
+    const recipe = result.rows[0];
 
-    if (recipeError) {
-      return NextResponse.json({ error: recipeError.message }, { status: 500 });
-    }
-
-    // Add tags
     if (tag_ids && tag_ids.length > 0) {
-      const tagInserts = tag_ids.map((tag_id) => ({
-        recipe_id: recipe.id,
-        tag_id,
-      }));
-
-      await supabase.from("recipe_tags").insert(tagInserts);
+      await db.batch(
+        tag_ids.map((tag_id) => ({
+          sql: "INSERT INTO recipe_tags (recipe_id, tag_id) VALUES (?, ?)",
+          args: [recipe.id as string, tag_id],
+        }))
+      );
     }
 
-    // Invalidate cache for all users
     invalidateRecipesCache();
 
     return NextResponse.json({ data: recipe }, { status: 201 });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getUser } from "@/lib/supabase/server";
+import { getUser } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
 import { z } from "zod";
 import type { Category, Tag, RecipeWithRelations } from "@/types";
 
@@ -9,7 +10,6 @@ const favoriteSchema = z.object({
 
 // GET - Fetch all favorite recipes for current user
 export async function GET() {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -17,47 +17,47 @@ export async function GET() {
   }
 
   try {
-    // Get favorite recipe IDs
-    const { data: favorites, error: favError } = await supabase
-      .from("favorite_recipes")
-      .select("recipe_id")
-      .eq("user_id", user.id);
+    const db = getDb();
+    const favResult = await db.execute({
+      sql: "SELECT recipe_id FROM favorite_recipes WHERE user_id = ?",
+      args: [user.id],
+    });
 
-    if (favError) {
-      throw favError;
-    }
-
-    if (!favorites || favorites.length === 0) {
+    const recipeIds = favResult.rows.map((r) => r.recipe_id as string);
+    if (recipeIds.length === 0) {
       return NextResponse.json({ recipes: [], recipe_ids: [] });
     }
 
-    const recipeIds = favorites.map((f) => f.recipe_id);
+    const placeholders = recipeIds.map(() => "?").join(",");
+    const recipesResult = await db.execute({
+      sql: `SELECT * FROM recipes WHERE id IN (${placeholders}) ORDER BY created_at DESC`,
+      args: recipeIds,
+    });
 
-    // Get full recipe data
-    const { data: recipes, error: recipeError } = await supabase
-      .from("recipes")
-      .select(
-        `
-        *,
-        category:categories(*),
-        tags:recipe_tags(tag:tags(*))
-      `
-      )
-      .in("id", recipeIds)
-      .order("created_at", { ascending: false });
-
-    if (recipeError) {
-      throw recipeError;
+    const tagsResult = await db.execute({
+      sql: `SELECT rt.recipe_id, t.* FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id
+            WHERE rt.recipe_id IN (${placeholders})`,
+      args: recipeIds,
+    });
+    const tagsByRecipe = new Map<string, Tag[]>();
+    for (const row of tagsResult.rows) {
+      const { recipe_id, ...tag } = row;
+      const key = recipe_id as string;
+      if (!tagsByRecipe.has(key)) tagsByRecipe.set(key, []);
+      tagsByRecipe.get(key)!.push(tag as unknown as Tag);
     }
 
-    const transformedRecipes: RecipeWithRelations[] = (recipes || []).map(
-      (r) => ({
-        ...r,
-        category: r.category as Category,
-        tags: (r.tags as { tag: Tag }[]).map((t) => t.tag),
-        author: null,
-      })
+    const categoriesResult = await db.execute("SELECT * FROM categories");
+    const categoryById = new Map(
+      categoriesResult.rows.map((c) => [c.id as string, c as unknown as Category])
     );
+
+    const transformedRecipes: RecipeWithRelations[] = recipesResult.rows.map((r) => ({
+      ...(r as unknown as RecipeWithRelations),
+      category: categoryById.get(r.category_id as string) as Category,
+      tags: tagsByRecipe.get(r.id as string) ?? [],
+      author: null,
+    }));
 
     return NextResponse.json({
       recipes: transformedRecipes,
@@ -73,7 +73,6 @@ export async function GET() {
 
 // POST - Add a recipe to favorites
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -83,31 +82,21 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const validated = favoriteSchema.parse(body);
+    const db = getDb();
 
-    // Check if recipe exists
-    const { data: recipe } = await supabase
-      .from("recipes")
-      .select("id")
-      .eq("id", validated.recipe_id)
-      .single();
-
-    if (!recipe) {
+    const recipe = await db.execute({
+      sql: "SELECT id FROM recipes WHERE id = ?",
+      args: [validated.recipe_id],
+    });
+    if (recipe.rows.length === 0) {
       return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
     }
 
-    // Add to favorites
-    const { error } = await supabase.from("favorite_recipes").insert({
-      user_id: user.id,
-      recipe_id: validated.recipe_id,
+    // Déjà en favoris -> pas d'erreur (equivalent du 23505 Postgres ignoré cote Supabase)
+    await db.execute({
+      sql: "INSERT OR IGNORE INTO favorite_recipes (user_id, recipe_id) VALUES (?, ?)",
+      args: [user.id, validated.recipe_id],
     });
-
-    if (error) {
-      if (error.code === "23505") {
-        // Already favorited
-        return NextResponse.json({ message: "Already in favorites" });
-      }
-      throw error;
-    }
 
     return NextResponse.json({ message: "Added to favorites" });
   } catch (error) {
@@ -123,7 +112,6 @@ export async function POST(request: NextRequest) {
 
 // DELETE - Remove a recipe from favorites
 export async function DELETE(request: NextRequest) {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -134,15 +122,10 @@ export async function DELETE(request: NextRequest) {
     const body = await request.json();
     const validated = favoriteSchema.parse(body);
 
-    const { error } = await supabase
-      .from("favorite_recipes")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("recipe_id", validated.recipe_id);
-
-    if (error) {
-      throw error;
-    }
+    await getDb().execute({
+      sql: "DELETE FROM favorite_recipes WHERE user_id = ? AND recipe_id = ?",
+      args: [user.id, validated.recipe_id],
+    });
 
     return NextResponse.json({ message: "Removed from favorites" });
   } catch (error) {

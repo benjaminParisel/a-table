@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/turso/client";
 import { Button } from "@/components/ui/button";
 import { RecipeList } from "@/components/recipes/recipe-list";
 import { RecipeFilters } from "@/components/recipes/recipe-filters";
 import { getCategories, getTags } from "@/lib/cache";
-import type { RecipeWithRelations, Recipe, Category, Tag, Profile } from "@/types";
+import type { RecipeWithRelations, Recipe, Category, Tag } from "@/types";
 
 interface SearchParams {
   search?: string;
@@ -16,61 +16,41 @@ interface SearchParams {
   authors?: string;
 }
 
-interface RecipeData extends Recipe {
-  category: Category;
-  tags: { tag: Tag }[];
-  author: Profile | null;
-}
-
 export default async function RecipesPage({
   searchParams,
 }: {
   searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
+  const db = getDb();
 
   // Fetch categories and tags
-  const [categories, tags] = await Promise.all([
-    getCategories(),
-    getTags(),
-  ]);
+  const [categories, tags] = await Promise.all([getCategories(), getTags()]);
 
-  // Fetch recipes with authenticated client
-  const supabase = await createClient();
+  // Authors dropdown : tous les créateurs de recettes (superset des auteurs filtrés)
+  const creatorIdsResult = await db.execute(
+    "SELECT DISTINCT created_by FROM recipes WHERE created_by IS NOT NULL"
+  );
+  const creatorIds = creatorIdsResult.rows.map((r) => r.created_by as string);
 
-  // Fetch authors (profiles who have created recipes)
-  const { data: recipeCreators } = await supabase
-    .from("recipes")
-    .select("created_by")
-    .not("created_by", "is", null);
+  let authors: { id: string; display_name: string | null; email: string }[] = [];
+  if (creatorIds.length > 0) {
+    const placeholders = creatorIds.map(() => "?").join(",");
+    const authorsResult = await db.execute({
+      sql: `SELECT id, display_name, email FROM users WHERE id IN (${placeholders}) ORDER BY display_name`,
+      args: creatorIds,
+    });
+    authors = authorsResult.rows as unknown as typeof authors;
+  }
+  const authorById = new Map(authors.map((a) => [a.id, a]));
 
-  const creatorIds = [...new Set(recipeCreators?.map((r) => r.created_by).filter(Boolean) || [])];
+  // Construction dynamique du WHERE
+  const where: string[] = [];
+  const args: (string | number)[] = [];
 
-  const { data: authors } = creatorIds.length > 0
-    ? await supabase
-        .from("profiles")
-        .select("id, display_name, email")
-        .in("id", creatorIds)
-        .order("display_name")
-    : { data: [] };
-
-  let query = supabase
-    .from("recipes")
-    .select(
-      `
-      *,
-      category:categories(*),
-      tags:recipe_tags(tag:tags(*)),
-      author:profiles!recipes_created_by_fkey(id, display_name, email)
-    `
-    )
-    .order("created_at", { ascending: false });
-
-  // Apply filters
   if (params.search) {
-    query = query.or(
-      `title.ilike.%${params.search}%,ingredients.ilike.%${params.search}%`
-    );
+    where.push("(title LIKE ? OR ingredients LIKE ?)");
+    args.push(`%${params.search}%`, `%${params.search}%`);
   }
 
   if (params.categories) {
@@ -79,60 +59,73 @@ export default async function RecipesPage({
       ?.filter((c) => categorySlugs.includes(c.slug))
       .map((c) => c.id) || [];
     if (categoryIds.length > 0) {
-      query = query.in("category_id", categoryIds);
+      where.push(`category_id IN (${categoryIds.map(() => "?").join(",")})`);
+      args.push(...categoryIds);
     }
   }
 
   if (params.prepTimeMax) {
     if (params.prepTimeMax.endsWith("+")) {
-      // Format "60+" pour > 60 min
       const minTime = parseInt(params.prepTimeMax.slice(0, -1));
-      query = query.gt("prep_time", minTime);
+      where.push("prep_time > ?");
+      args.push(minTime);
     } else if (params.prepTimeMax.includes("-")) {
-      // Format "15-30" pour une plage
       const [min, max] = params.prepTimeMax.split("-").map(Number);
-      query = query.gte("prep_time", min).lt("prep_time", max);
+      where.push("prep_time >= ? AND prep_time < ?");
+      args.push(min, max);
     }
   }
 
   if (params.cookTimeMax) {
     if (params.cookTimeMax.endsWith("+")) {
-      // Format "60+" pour > 60 min
       const minTime = parseInt(params.cookTimeMax.slice(0, -1));
-      query = query.gt("cook_time", minTime);
+      where.push("cook_time > ?");
+      args.push(minTime);
     } else if (params.cookTimeMax.includes("-")) {
-      // Format "15-30" pour une plage
       const [min, max] = params.cookTimeMax.split("-").map(Number);
-      query = query.gte("cook_time", min).lt("cook_time", max);
+      where.push("cook_time >= ? AND cook_time < ?");
+      args.push(min, max);
     }
   }
 
   if (params.authors) {
     const authorIds = params.authors.split(",");
-    query = query.in("created_by", authorIds);
+    where.push(`created_by IN (${authorIds.map(() => "?").join(",")})`);
+    args.push(...authorIds);
   }
 
-  const { data: recipesRaw } = await query;
+  const whereClause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+  const recipesResult = await db.execute({
+    sql: `SELECT * FROM recipes ${whereClause} ORDER BY created_at DESC`,
+    args,
+  });
 
-  // Transform recipes to include proper tag structure
-  let recipes: RecipeWithRelations[] = ((recipesRaw as RecipeData[]) || []).map((r) => ({
-    id: r.id,
-    title: r.title,
-    slug: r.slug,
-    description: r.description,
-    ingredients: r.ingredients,
-    instructions: r.instructions,
-    prep_time: r.prep_time,
-    cook_time: r.cook_time,
-    servings: r.servings,
-    image_url: r.image_url,
-    category_id: r.category_id,
-    created_by: r.created_by,
-    created_at: r.created_at,
-    updated_at: r.updated_at,
-    category: r.category,
-    tags: r.tags.map((t) => t.tag),
-    author: r.author,
+  const recipeRows = recipesResult.rows as unknown as Recipe[];
+  const recipeIds = recipeRows.map((r) => r.id);
+
+  const tagsByRecipe = new Map<string, Tag[]>();
+  if (recipeIds.length > 0) {
+    const placeholders = recipeIds.map(() => "?").join(",");
+    const recipeTagsResult = await db.execute({
+      sql: `SELECT rt.recipe_id, t.* FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id
+            WHERE rt.recipe_id IN (${placeholders})`,
+      args: recipeIds,
+    });
+    for (const row of recipeTagsResult.rows) {
+      const { recipe_id, ...tag } = row;
+      const key = recipe_id as string;
+      if (!tagsByRecipe.has(key)) tagsByRecipe.set(key, []);
+      tagsByRecipe.get(key)!.push(tag as unknown as Tag);
+    }
+  }
+
+  const categoryById = new Map((categories ?? []).map((c) => [c.id, c as Category]));
+
+  let recipes: RecipeWithRelations[] = recipeRows.map((r) => ({
+    ...r,
+    category: categoryById.get(r.category_id)!,
+    tags: tagsByRecipe.get(r.id) ?? [],
+    author: (r.created_by ? authorById.get(r.created_by) ?? null : null) as RecipeWithRelations["author"],
   }));
 
   // Filter by tags (client-side since it's a many-to-many relation)

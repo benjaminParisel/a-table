@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient, isAdmin } from "@/lib/supabase/server";
+import { isAdmin } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
 import { invalidateTagsCache } from "@/lib/cache";
 
 export async function DELETE(
@@ -13,19 +14,8 @@ export async function DELETE(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  // Utiliser le client admin pour bypasser les RLS
-  const supabaseAdmin = createAdminClient();
-
-  // La suppression du tag supprimera automatiquement les associations
-  // dans recipe_tags grâce à ON DELETE CASCADE
-  const { error } = await supabaseAdmin
-    .from("tags")
-    .delete()
-    .eq("id", id);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+  // ON DELETE CASCADE sur recipe_tags.tag_id supprime les associations.
+  await getDb().execute({ sql: "DELETE FROM tags WHERE id = ?", args: [id] });
 
   invalidateTagsCache();
   return NextResponse.json({ success: true });

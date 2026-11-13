@@ -53,7 +53,12 @@ CREATE TABLE IF NOT EXISTS invites (
 -- CATEGORIES
 -- ======================
 CREATE TABLE IF NOT EXISTS categories (
-  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  id TEXT PRIMARY KEY DEFAULT (
+    lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+    substr(hex(randomblob(2)), 2) || '-' ||
+    substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' ||
+    hex(randomblob(6)))
+  ),
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   display_order INTEGER NOT NULL DEFAULT 0,
@@ -71,7 +76,12 @@ INSERT OR IGNORE INTO categories (name, slug, display_order) VALUES
 -- TAGS
 -- ======================
 CREATE TABLE IF NOT EXISTS tags (
-  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  id TEXT PRIMARY KEY DEFAULT (
+    lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+    substr(hex(randomblob(2)), 2) || '-' ||
+    substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' ||
+    hex(randomblob(6)))
+  ),
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -93,7 +103,12 @@ INSERT OR IGNORE INTO tags (name, slug) VALUES
 -- familial ne le justifie pas ; upgrade vers FTS5 si la recherche devient lente.
 -- ======================
 CREATE TABLE IF NOT EXISTS recipes (
-  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  id TEXT PRIMARY KEY DEFAULT (
+    lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+    substr(hex(randomblob(2)), 2) || '-' ||
+    substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' ||
+    hex(randomblob(6)))
+  ),
   title TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   description TEXT,
@@ -126,7 +141,12 @@ CREATE INDEX IF NOT EXISTS idx_recipe_tags_tag ON recipe_tags(tag_id);
 -- (chaque requête doit filtrer sur user_id = l'utilisateur courant).
 -- ======================
 CREATE TABLE IF NOT EXISTS favorite_recipes (
-  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  id TEXT PRIMARY KEY DEFAULT (
+    lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+    substr(hex(randomblob(2)), 2) || '-' ||
+    substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' ||
+    hex(randomblob(6)))
+  ),
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -139,7 +159,12 @@ CREATE INDEX IF NOT EXISTS idx_favorite_recipes_user ON favorite_recipes(user_id
 -- recipe_ids : tableau Postgres UUID[] -> JSON text ; parser/sérialiser en app code.
 -- ======================
 CREATE TABLE IF NOT EXISTS favorite_menus (
-  id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+  id TEXT PRIMARY KEY DEFAULT (
+    lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+    substr(hex(randomblob(2)), 2) || '-' ||
+    substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' ||
+    hex(randomblob(6)))
+  ),
   user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
   recipe_ids TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

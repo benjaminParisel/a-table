@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft, Clock, Users, Pencil, User } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/turso/client";
+import { getCategories } from "@/lib/cache";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -23,26 +24,40 @@ export default async function RecipeDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
+  const db = getDb();
 
-  const { data } = await supabase
-    .from("recipes")
-    .select(
-      `
-      *,
-      category:categories(*),
-      tags:recipe_tags(tag:tags(*)),
-      author:profiles!recipes_created_by_fkey(id, display_name, email)
-    `
-    )
-    .eq("id", id)
-    .single();
+  const recipeResult = await db.execute({
+    sql: "SELECT * FROM recipes WHERE id = ?",
+    args: [id],
+  });
+  const recipeRow = recipeResult.rows[0];
 
-  const recipe = data as RecipeWithRelationsData | null;
-
-  if (!recipe) {
+  if (!recipeRow) {
     notFound();
   }
+
+  const [tagsResult, authorResult, categories] = await Promise.all([
+    db.execute({
+      sql: "SELECT t.* FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id WHERE rt.recipe_id = ?",
+      args: [id],
+    }),
+    recipeRow.created_by
+      ? db.execute({
+          sql: "SELECT id, display_name, email FROM users WHERE id = ?",
+          args: [recipeRow.created_by as string],
+        })
+      : Promise.resolve(null),
+    getCategories(),
+  ]);
+
+  const recipe: RecipeWithRelationsData = {
+    ...(recipeRow as unknown as RecipeWithRelationsData),
+    category: (categories ?? []).find((c) => c.id === recipeRow.category_id)!,
+    tags: tagsResult.rows.map((t) => ({ tag: t as unknown as Tag })),
+    author: authorResult?.rows[0]
+      ? (authorResult.rows[0] as unknown as Pick<Profile, "id" | "display_name" | "email">)
+      : null,
+  };
 
   const category = recipe.category;
   const tags = recipe.tags.map((t) => t.tag);

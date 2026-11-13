@@ -27,12 +27,24 @@ Voir `tasks/plan.md` pour le contexte complet.
 - [x] Bug trouvé et corrigé en testant : `RETURNING *` / `SELECT *` exposaient `password_hash` dans les réponses JSON (profile PATCH, admin role PATCH, liste admin) — colonnes explicites partout maintenant
 
 ## Phase 3 — Portage des données
-- [ ] `app/api/categories`, `app/api/tags` (+ `[id]`)
-- [ ] `app/api/recipes` (+ `[id]`, `favorites`, `search-by-ingredients`, `import`)
-- [ ] `app/api/menu/generate`, `app/api/menu/favorite`
-- [ ] Pages `app/(main)/admin/*`, `app/(main)/profile`, `app/(main)/favorites`, `app/(main)/layout.tsx`
-- [ ] Exécution migration des données réelles
-- [ ] Vérif : navigation complète de l'app en dev contre Turso
+- [x] `lib/cache.ts`, `components/layout/navbar.tsx` (logout)
+- [x] Découverte : 2 tables manquaient au schéma (`favorite_recipes`, `favorite_menus`,
+      trouvées dans les migrations Supabase 002/004/007/008) — ajoutées à `lib/turso/schema.sql`,
+      vraie isolation par `user_id` contrairement aux autres tables
+- [x] `app/api/categories`, `app/api/tags` (+ `[id]`), pages admin categories/tags
+- [x] `app/api/recipes` (+ `[id]`, `favorites`, `search-by-ingredients`) — `import` ne touche pas la DB, rien à porter
+- [x] `app/api/menu/generate`, `app/api/menu/favorite`, pages menu/favorites/profile/admin/layout
+- [x] Bug trouvé et corrigé : les id générés par le schéma (`lower(hex(randomblob(16)))`) n'étaient
+      pas au format UUID, alors que les validations zod (`z.string().uuid()`) l'exigent sur
+      category_id/tag_ids/recipe_id — cassait la création de recette, le tagging, les favoris.
+      Corrigé avec une expression SQL qui génère un vrai UUIDv4.
+- [x] Nettoyage mineur : `menu/favorite` GET dupliquait des champs `cat_*` en plus de `category` dans la réponse
+- [x] Vérif manuelle bout en bout (login → categories/tags avec vrais UUIDs → créer recette avec tags →
+      la relire avec category/tags/author → favoris (ajout + liste) → recherche par ingrédients →
+      menu favori create+read) — tout fonctionne. Pages principales (`/recipes`, `/menu`, `/favorites`,
+      `/profile`, `/admin*`) renvoient 200.
+- [ ] `/recipes/new` renvoie 500 en l'état — pas encore diagnostiqué, à investiguer à la reprise
+- [ ] Exécution migration des données réelles (besoin des creds Supabase prod)
 
 ## Phase 4 — Cutover
 - [ ] Retirer `@supabase/ssr`, `@supabase/supabase-js`, `lib/supabase/*`

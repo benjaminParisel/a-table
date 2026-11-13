@@ -2,7 +2,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { FavoritesProvider } from "@/components/recipes/favorites-provider";
 import { UserPreferencesProvider } from "@/components/profile/user-preferences-provider";
-import { getProfile } from "@/lib/supabase/server";
+import { getProfile } from "@/lib/turso/auth";
 
 export default async function MainLayout({
   children,

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { isAdmin, createClient } from "@/lib/supabase/server";
+import { isAdmin } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DeleteTagButton } from "@/components/tags/delete-tag-button";
 
@@ -8,7 +9,7 @@ interface TagWithCount {
   name: string;
   slug: string;
   created_at: string;
-  recipe_tags: { count: number }[];
+  usage_count: number;
 }
 
 export default async function AdminTagsPage() {
@@ -18,13 +19,14 @@ export default async function AdminTagsPage() {
     redirect("/recipes");
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("tags")
-    .select("*, recipe_tags(count)")
-    .order("name");
-
-  const tags = data as TagWithCount[] | null;
+  const { rows } = await getDb().execute(`
+    SELECT t.*, COUNT(rt.recipe_id) as usage_count
+    FROM tags t
+    LEFT JOIN recipe_tags rt ON rt.tag_id = t.id
+    GROUP BY t.id
+    ORDER BY t.name
+  `);
+  const tags = rows as unknown as TagWithCount[];
 
   return (
     <div className="space-y-6">
@@ -39,7 +41,7 @@ export default async function AdminTagsPage() {
         <CardContent>
           <div className="divide-y">
             {tags?.map((tag) => {
-              const usageCount = tag.recipe_tags?.[0]?.count || 0;
+              const usageCount = tag.usage_count || 0;
               return (
                 <div
                   key={tag.id}

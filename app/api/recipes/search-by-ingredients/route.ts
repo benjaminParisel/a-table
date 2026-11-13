@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getUser } from "@/lib/supabase/server";
+import { getUser } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
+import { getCategories } from "@/lib/cache";
 import { z } from "zod";
 import type { Category, Tag, RecipeWithRelations, IngredientSearchResult } from "@/types";
 
@@ -7,11 +9,13 @@ const searchSchema = z.object({
   ingredients: z.array(z.string().min(1)).min(1),
 });
 
+const COMBINING_DIACRITICS = new RegExp("[̀-ͯ]", "g");
+
 function normalizeText(text: string): string {
   return text
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(COMBINING_DIACRITICS, "")
     .trim();
 }
 
@@ -22,7 +26,6 @@ function ingredientContains(ingredientLine: string, searchTerm: string): boolean
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -33,30 +36,41 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const validated = searchSchema.parse(body);
 
-    const { data: recipes, error } = await supabase
-      .from("recipes")
-      .select(
-        `
-        *,
-        category:categories(*),
-        tags:recipe_tags(tag:tags(*))
-      `
-      );
+    const db = getDb();
+    const recipesResult = await db.execute("SELECT * FROM recipes");
+    const recipes = recipesResult.rows;
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    if (!recipes || recipes.length === 0) {
+    if (recipes.length === 0) {
       return NextResponse.json({ data: [] });
     }
+
+    const recipeIds = recipes.map((r) => r.id as string);
+    const placeholders = recipeIds.map(() => "?").join(",");
+
+    const tagsResult = await db.execute({
+      sql: `SELECT rt.recipe_id, t.* FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id
+            WHERE rt.recipe_id IN (${placeholders})`,
+      args: recipeIds,
+    });
+    const tagsByRecipe = new Map<string, Tag[]>();
+    for (const row of tagsResult.rows) {
+      const { recipe_id, ...tag } = row;
+      const key = recipe_id as string;
+      if (!tagsByRecipe.has(key)) tagsByRecipe.set(key, []);
+      tagsByRecipe.get(key)!.push(tag as unknown as Tag);
+    }
+
+    const categories = await getCategories();
+    const categoryById = new Map((categories ?? []).map((c) => [c.id, c]));
 
     const results: IngredientSearchResult[] = [];
 
     for (const recipe of recipes) {
       if (!recipe.ingredients) continue;
 
-      const recipeIngredients: string[] = recipe.ingredients.split("\n").filter(Boolean);
+      const recipeIngredients: string[] = (recipe.ingredients as string)
+        .split("\n")
+        .filter(Boolean);
       const matchedIngredients: string[] = [];
 
       for (const searchIngredient of validated.ingredients) {
@@ -70,9 +84,9 @@ export async function POST(request: NextRequest) {
 
       if (matchedIngredients.length === validated.ingredients.length) {
         const recipeWithRelations: RecipeWithRelations = {
-          ...recipe,
-          category: recipe.category as Category,
-          tags: (recipe.tags as { tag: Tag }[]).map((t) => t.tag),
+          ...(recipe as unknown as RecipeWithRelations),
+          category: categoryById.get(recipe.category_id as string) as Category,
+          tags: tagsByRecipe.get(recipe.id as string) ?? [],
           author: null,
         };
 

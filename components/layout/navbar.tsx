@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LogOut, Settings, ChefHat, User } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { APP_NAME } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,10 +23,9 @@ interface NavbarProps {
 
 export function Navbar({ profile }: NavbarProps) {
   const router = useRouter();
-  const supabase = createClient();
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
   };

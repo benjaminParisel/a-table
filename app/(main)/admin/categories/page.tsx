@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { isAdmin, createClient } from "@/lib/supabase/server";
+import { isAdmin } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddCategoryForm } from "@/components/categories/add-category-form";
 import { DeleteCategoryButton } from "@/components/categories/delete-category-button";
@@ -10,7 +11,7 @@ interface CategoryWithCount {
   slug: string;
   display_order: number;
   created_at: string;
-  recipes: { count: number }[];
+  recipe_count: number;
 }
 
 export default async function AdminCategoriesPage() {
@@ -20,13 +21,14 @@ export default async function AdminCategoriesPage() {
     redirect("/recipes");
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("categories")
-    .select("*, recipes(count)")
-    .order("display_order");
-
-  const categories = data as CategoryWithCount[] | null;
+  const { rows } = await getDb().execute(`
+    SELECT c.*, COUNT(r.id) as recipe_count
+    FROM categories c
+    LEFT JOIN recipes r ON r.category_id = c.id
+    GROUP BY c.id
+    ORDER BY c.display_order
+  `);
+  const categories = rows as unknown as CategoryWithCount[];
 
   return (
     <div className="space-y-6">
@@ -50,7 +52,7 @@ export default async function AdminCategoriesPage() {
         <CardContent>
           <div className="divide-y">
             {categories?.map((category) => {
-              const recipeCount = category.recipes?.[0]?.count || 0;
+              const recipeCount = category.recipe_count || 0;
               return (
                 <div
                   key={category.id}

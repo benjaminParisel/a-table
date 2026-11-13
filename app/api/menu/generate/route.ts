@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getUser } from "@/lib/supabase/server";
+import { getUser } from "@/lib/turso/auth";
+import { getDb } from "@/lib/turso/client";
+import type { Client } from "@libsql/client";
 import { z } from "zod";
 import type { Category, Tag, RecipeWithRelations } from "@/types";
 
@@ -8,8 +10,33 @@ const menuSchema = z.object({
   count: z.number().min(1).max(5).default(1),
 });
 
+async function fetchTagsByRecipe(
+  db: Client,
+  recipeIds: string[]
+): Promise<Map<string, Tag[]>> {
+  const map = new Map<string, Tag[]>();
+  if (recipeIds.length === 0) return map;
+
+  const placeholders = recipeIds.map(() => "?").join(",");
+  const { rows } = await db.execute({
+    sql: `SELECT rt.recipe_id as recipe_id, t.* FROM recipe_tags rt
+          JOIN tags t ON t.id = rt.tag_id
+          WHERE rt.recipe_id IN (${placeholders})`,
+    args: recipeIds,
+  });
+
+  for (const row of rows) {
+    const recipeId = row.recipe_id as string;
+    const { recipe_id: _recipeId, ...tag } = row;
+    void _recipeId;
+    const list = map.get(recipeId) ?? [];
+    list.push(tag as unknown as Tag);
+    map.set(recipeId, list);
+  }
+  return map;
+}
+
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
   const user = await getUser();
 
   if (!user) {
@@ -19,54 +46,49 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const validated = menuSchema.parse(body);
+    const db = getDb();
 
-    // Get category IDs from slugs
-    const { data: categories } = await supabase
-      .from("categories")
-      .select("id, slug")
-      .in("slug", validated.categories);
+    const placeholders = validated.categories.map(() => "?").join(",");
+    const { rows: categoryRows } = await db.execute({
+      sql: `SELECT * FROM categories WHERE slug IN (${placeholders})`,
+      args: validated.categories,
+    });
 
-    if (!categories || categories.length === 0) {
+    if (categoryRows.length === 0) {
       return NextResponse.json(
         { error: "No valid categories found" },
         { status: 400 }
       );
     }
 
+    const categories = categoryRows as unknown as Category[];
+
     // Fetch all recipes for each category once
     const recipesByCategory = new Map<string, RecipeWithRelations[]>();
 
     for (const category of categories) {
-      const { data: categoryRecipes } = await supabase
-        .from("recipes")
-        .select(
-          `
-          *,
-          category:categories(*),
-          tags:recipe_tags(tag:tags(*))
-        `
-        )
-        .eq("category_id", category.id);
+      const { rows: recipeRows } = await db.execute({
+        sql: "SELECT * FROM recipes WHERE category_id = ?",
+        args: [category.id],
+      });
 
-      if (categoryRecipes && categoryRecipes.length > 0) {
-        const transformedRecipes = categoryRecipes.map((r) => ({
-          ...r,
-          category: r.category as Category,
-          tags: (r.tags as { tag: Tag }[]).map((t) => t.tag),
-          author: null,
-        }));
-        recipesByCategory.set(category.slug, transformedRecipes);
-      }
+      if (recipeRows.length === 0) continue;
+
+      const recipeIds = recipeRows.map((r) => r.id as string);
+      const tagsByRecipe = await fetchTagsByRecipe(db, recipeIds);
+
+      const transformedRecipes: RecipeWithRelations[] = recipeRows.map((r) => ({
+        ...(r as unknown as RecipeWithRelations),
+        category,
+        tags: tagsByRecipe.get(r.id as string) ?? [],
+        author: null,
+      }));
+
+      recipesByCategory.set(category.slug, transformedRecipes);
     }
 
-    // Get category display order for sorting
-    const { data: allCategories } = await supabase
-      .from("categories")
-      .select("slug, display_order");
-
-    const orderMap = new Map(
-      allCategories?.map((c) => [c.slug, c.display_order]) || []
-    );
+    // Get category display order for sorting (already have it on `categories`)
+    const orderMap = new Map(categories.map((c) => [c.slug, c.display_order]));
 
     // Generate multiple menus
     const menus: RecipeWithRelations[][] = [];
@@ -83,11 +105,9 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // Sort by category display order
       menu.sort(
         (a, b) =>
-          (orderMap.get(a.category.slug) || 0) -
-          (orderMap.get(b.category.slug) || 0)
+          (orderMap.get(a.category.slug) || 0) - (orderMap.get(b.category.slug) || 0)
       );
 
       menus.push(menu);
