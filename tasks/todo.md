@@ -54,3 +54,28 @@ Voir `tasks/plan.md` pour le contexte complet.
 
 ## Phase 5 — Sécurité (checkpoint final)
 - [ ] Revue ciblée cookies / rotation session / rate limiting / tokens d'invite / paramétrage SQL
+
+---
+
+## Phase CF-0 — Spike Cloudflare Workers + D1 (voir tasks/plan.md "Pivot")
+- [ ] Installer `@opennextjs/cloudflare` + `wrangler` (devDependencies)
+- [ ] `wrangler.jsonc` avec binding D1 (`DB`), `open-next.config.ts`, `initOpenNextCloudflareForDev()`
+- [ ] D1 locale créée, schéma appliqué (`wrangler d1 execute --local --file=lib/turso/schema.sql`)
+- [ ] Vérifier empiriquement : `RETURNING` fonctionne sur INSERT/UPDATE D1 local
+- [ ] Vérifier empiriquement : `proxy.ts` peut accéder à `env.DB` via `getCloudflareContext()`
+- [ ] Vérifier empiriquement : `crypto.scrypt` fonctionne sous `wrangler dev`/preview OpenNext
+- [ ] Décision actée sur chacun des 3 points avant de passer à CF-1
+
+## Phase CF-1 — Nouvelle couche d'accès (lib/db/*)
+- [ ] `lib/db/client.ts`, `lib/db/auth.ts` (remplace `lib/turso/client.ts`, `lib/turso/auth.ts`)
+- [ ] Adapter les requêtes au résultat de CF-0 (RETURNING ou SELECT séparé)
+
+## Phase CF-2 — Repasser les routes/pages
+- [ ] Même périmètre que la Phase 3 Turso, nouvelle cible `lib/db/*`
+
+## Phase CF-3 — Déploiement
+- [ ] `wrangler deploy`, secrets Cloudflare, domaine
+
+## Phase CF-4 — Cutover final
+- [ ] Retirer `@libsql/client`, `lib/turso/*`, `scripts/turso-*`
+- [ ] Mettre à jour `CLAUDE.md`

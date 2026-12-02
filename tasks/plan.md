@@ -101,3 +101,57 @@ session, rate limiting, paramétrage SQL, tokens d'invite à usage unique + expi
 5. Phase 5 : relecture sécurité ciblée avant de considérer la bascule terminée.
 
 Travail effectué en mode autonome sur la branche `feat/turso-migration` (pas sur `main`).
+
+---
+
+## Pivot (2026-12-02) — Cloudflare Workers + D1 au lieu de Turso cloud
+
+Supabase a annoncé début octobre 2026 le rachat de Turso — ça annule l'objectif initial de sortir de
+l'écosystème Supabase. Après discussion :
+
+- **Hébergement** : Cloudflare Workers via **OpenNext** (pas vinext, trop jeune pour une app
+  existante — Cloudflare recommande lui-même OpenNext pour la migration d'une app existante,
+  vinext pour du neuf). Next.js reste le framework pour l'instant ; une réécriture complète du
+  frontend sans Next.js est envisagée séparément, dans un autre worktree, voir
+  [issue #4](https://github.com/benjaminParisel/a-table/issues/4) (inventaire fonctionnel iso-fonctionnel).
+- **Base de données** : Cloudflare D1 au lieu de Turso cloud. Même moteur SQLite que libSQL, donc
+  `lib/turso/schema.sql` reste presque intégralement valable — ce qui change, c'est la couche
+  d'accès (binding Workers `env.DB` au lieu d'un client réseau `@libsql/client`).
+- **Coût** : gratuit dans les deux cas pour ce trafic (Workers Free 100k req/jour, D1 Free 5M
+  lectures/100k écritures par jour, 5 Go) — le choix ne se fait pas sur le prix.
+
+### Inconnues à valider avant de tout réécrire (Phase CF-0)
+
+Recherche documentaire (OpenNext + docs Cloudflare D1 officielles) a laissé des zones d'ombre
+sciemment non devinées :
+- **`RETURNING` sur INSERT/UPDATE** : non documenté sur les pages D1 consultées (`run()`/`all()`/
+  `first()` sont couverts, pas de mention de RETURNING). Notre code actuel (`lib/turso/auth.ts` et
+  les routes portées) s'appuie beaucoup sur `RETURNING *`/`RETURNING <cols>`. À tester empiriquement
+  sur D1 local avant de décider s'il faut réécrire en INSERT+SELECT séparé partout.
+- **Accès à D1 depuis `proxy.ts`** (middleware Next 16, appelé sur chaque requête pour la gate
+  d'auth) : non couvert par la doc OpenNext consultée. C'est le point le plus critique — toute
+  l'auth en dépend.
+- **`node:crypto` scrypt sous le runtime Workers** : support `node:crypto` complet annoncé par
+  Cloudflare (changelog avril 2025), mais `scrypt` spécifiquement seulement confirmé par une source
+  tierce. Toute l'auth maison (hash de mot de passe) en dépend.
+- **Pas de transactions `BEGIN`/`COMMIT`** (D1 les rejette) — `.batch([...])` est le mécanisme
+  transactionnel, comme avec libSQL, mais l'API d'appel diffère (`env.DB.prepare(sql).bind(...)`
+  passés en tableau à `.batch()`, pas des objets `{sql, args}` bruts).
+- **Binding non réutilisable entre requêtes** : contrairement au singleton `getDb()` de
+  `lib/turso/client.ts`, `env.DB` doit être récupéré à chaque requête via `getCloudflareContext()`
+  (variante sync pour le rendu dynamique, async pour l'ISR/SSG) — pas de client global mis en cache.
+
+### Phases
+
+- **CF-0 (spike)** : installer `@opennextjs/cloudflare` + `wrangler`, config minimale (`wrangler.jsonc`,
+  `open-next.config.ts`, `initOpenNextCloudflareForDev()` dans `next.config.ts`), D1 locale, et un
+  script de vérif qui teste concrètement RETURNING, l'accès D1 depuis un `proxy.ts` minimal, et
+  `scrypt` sous `wrangler dev`/preview OpenNext. On ne réécrit rien tant que ces trois points ne
+  sont pas tranchés.
+- **CF-1** : nouvelle couche d'accès (`lib/db/client.ts` + `lib/db/auth.ts`, renomme `lib/turso/*`
+  puisque Turso n'est plus la cible) adaptée au résultat de la phase CF-0.
+- **CF-2** : repasser mécaniquement toutes les routes/pages déjà portées vers Turso (même travail
+  qu'avant, nouvelle cible).
+- **CF-3** : déploiement (`wrangler deploy`, secrets, domaine).
+- **CF-4** : cutover final — retirer `@libsql/client`, `lib/turso/*`, `scripts/turso-*`, mettre à
+  jour `CLAUDE.md`.
