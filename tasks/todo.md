@@ -57,18 +57,25 @@ Voir `tasks/plan.md` pour le contexte complet.
 
 ---
 
-## Phase CF-0 — Spike Cloudflare Workers + D1 (voir tasks/plan.md "Pivot")
-- [ ] Installer `@opennextjs/cloudflare` + `wrangler` (devDependencies)
-- [ ] `wrangler.jsonc` avec binding D1 (`DB`), `open-next.config.ts`, `initOpenNextCloudflareForDev()`
-- [ ] D1 locale créée, schéma appliqué (`wrangler d1 execute --local --file=lib/turso/schema.sql`)
-- [ ] Vérifier empiriquement : `RETURNING` fonctionne sur INSERT/UPDATE D1 local
-- [ ] Vérifier empiriquement : `proxy.ts` peut accéder à `env.DB` via `getCloudflareContext()`
-- [ ] Vérifier empiriquement : `crypto.scrypt` fonctionne sous `wrangler dev`/preview OpenNext
-- [ ] Décision actée sur chacun des 3 points avant de passer à CF-1
+## Phase CF-0 — Spike Cloudflare Workers + D1 (voir tasks/plan.md "Résultat du spike")
+- [x] Installer `@opennextjs/cloudflare` + `wrangler` (devDependencies)
+- [x] Next.js 16.0.8 → 16.5.0 (exigé par `@opennextjs/cloudflare >=16.4.5`)
+- [x] `wrangler.jsonc` avec binding D1 (`DB` → `a-table-dev`), `open-next.config.ts`,
+      `initOpenNextCloudflareForDev()`
+- [x] D1 locale créée, schéma appliqué (`wrangler d1 execute --local --file=lib/turso/schema.sql`)
+- [x] Vérifié empiriquement : `RETURNING` fonctionne sur INSERT/UPDATE D1 local
+- [x] Vérifié empiriquement : `env.DB` accessible depuis un Route Handler dynamique via `getCloudflareContext()`
+- [x] Vérifié empiriquement : `crypto.scrypt` fonctionne sous le runtime Workers (preview OpenNext)
+- [x] Vérifié empiriquement : `proxy.ts` (middleware Node.js) **casse toutes les requêtes** —
+      confirmé par isolation A/B, corrobore un bug connu upstream (opennextjs-cloudflare #1487)
+- [x] Effet de bord noté : types `Response.json()` plus stricts sous Workers (~15 fichiers à corriger)
 
-## Phase CF-1 — Nouvelle couche d'accès (lib/db/*)
+## Phase CF-1 — Nouvelle couche d'accès (lib/db/*) + redesign de la gate d'auth
 - [ ] `lib/db/client.ts`, `lib/db/auth.ts` (remplace `lib/turso/client.ts`, `lib/turso/auth.ts`)
-- [ ] Adapter les requêtes au résultat de CF-0 (RETURNING ou SELECT séparé)
+- [ ] **Supprimer `proxy.ts`**, déplacer la gate d'auth dans les layouts/pages concernés
+      (généraliser le pattern déjà présent dans `app/(main)/layout.tsx`)
+- [ ] Corriger les ~15 fichiers avec `res.json()` typé `unknown` (cf effet de bord CF-0)
+- [ ] Adapter les requêtes RETURNING (déjà confirmées compatibles, pas de réécriture nécessaire)
 
 ## Phase CF-2 — Repasser les routes/pages
 - [ ] Même périmètre que la Phase 3 Turso, nouvelle cible `lib/db/*`

@@ -48,3 +48,9 @@ env.production
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Cloudflare Workers / OpenNext
+.open-next
+.wrangler
+worker-configuration.d.ts
+.dev.vars

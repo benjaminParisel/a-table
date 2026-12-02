@@ -155,3 +155,39 @@ sciemment non devinées :
 - **CF-3** : déploiement (`wrangler deploy`, secrets, domaine).
 - **CF-4** : cutover final — retirer `@libsql/client`, `lib/turso/*`, `scripts/turso-*`, mettre à
   jour `CLAUDE.md`.
+
+### Résultat du spike CF-0 (2026-12-02)
+
+Testé empiriquement (D1 local réel via `wrangler d1 execute`/`opennextjs-cloudflare preview`, pas
+juste de la doc) :
+
+| Inconnue | Résultat |
+|---|---|
+| `RETURNING` sur INSERT/UPDATE | ✅ Fonctionne (testé via `wrangler d1 execute`) |
+| Accès D1 (`getCloudflareContext().env.DB`) depuis un Route Handler / Server Component dynamique | ✅ Fonctionne |
+| `crypto.scrypt` (node:crypto) sous le runtime Workers | ✅ Fonctionne (hash + comparaison validés) |
+| **`proxy.ts` (middleware Node.js, obligatoire en Next 16)** | ❌ **Casse toutes les requêtes** (500 systématique), y compris les assets statiques. Confirmé par isolation (A/B avec/sans `proxy.ts`, sur Next 16.4.5 ET 16.5.0 — le problème ne vient pas de la version de Next, uniquement de la présence de `proxy.ts`). Corrobore 3 rapports indépendants sur GitHub (issue `opennextjs-cloudflare` #1487, ouverte, + 2 autres repos avec le même symptôme) : le support du middleware Node.js par OpenNext/Cloudflare est expérimental et actuellement cassé. |
+
+**Conséquence directe** : l'architecture actuelle (gate d'auth centralisée dans `proxy.ts`, qui
+vérifie la session en base à chaque requête) ne peut pas être utilisée telle quelle sur Cloudflare
+Workers aujourd'hui. Il faut déplacer la logique de redirection dans chaque layout/page concerné
+(ex: `app/(main)/layout.tsx` fait déjà `getUser()`/`redirect("/login")` — généraliser ce pattern,
+et ajouter le check inverse sur `/login`). C'est plus de travail de portage que prévu, mais pas un
+blocage : les routes API gèrent déjà leur propre auth indépendamment de `proxy.ts`.
+
+**Effet de bord découvert** : sous le runtime Workers, les types `Response`/`fetch` deviennent plus
+stricts (`res.json()` retourne `unknown` au lieu de `any`) — casse la vérification de types sur
+~15 fichiers existants (appels `fetch` côté client). Pas un problème runtime, juste un nettoyage de
+types à faire en CF-1/2 (ajouter des types explicites ou des assertions aux retours `res.json()`).
+
+**Dépendance mise à jour** : Next.js passé de 16.0.8 à 16.5.0 (`@opennextjs/cloudflare` exige
+`>=16.4.5`). Build + tsc + smoke-test manuel OK après upgrade, aucune régression observée.
+
+Scaffolding ajouté (committé) : `wrangler.jsonc` (binding D1 `DB` → base `a-table-dev`, région
+WEUR), `open-next.config.ts`, `initOpenNextCloudflareForDev()` dans `next.config.ts`, scripts
+`cf:preview`/`cf:deploy`. `.open-next/`, `.wrangler/`, `worker-configuration.d.ts` gitignorés
+(régénérables, lourds).
+
+**Note d'environnement** : `wrangler` exige Node >=22.12.0 ; ce poste a Node 20.20.2 par défaut
+(nvm) mais aussi 24.21.0 d'installé — préfixer les commandes wrangler/opennextjs-cloudflare avec
+`export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$PATH"`.
