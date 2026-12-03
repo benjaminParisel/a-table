@@ -43,7 +43,7 @@ Voir `tasks/plan.md` pour le contexte complet.
       la relire avec category/tags/author → favoris (ajout + liste) → recherche par ingrédients →
       menu favori create+read) — tout fonctionne. Pages principales (`/recipes`, `/menu`, `/favorites`,
       `/profile`, `/admin*`) renvoient 200.
-- [ ] `/recipes/new` renvoie 500 en l'état — pas encore diagnostiqué, à investiguer à la reprise
+- [x] `/recipes/new` renvoie 500 — diagnostiqué (voir note sous Phase CF-2/vérif Workers), reporté
 - [ ] Exécution migration des données réelles (besoin des creds Supabase prod)
 
 ## Phase 4 — Cutover
@@ -97,7 +97,14 @@ Voir `tasks/plan.md` pour le contexte complet.
       redirection `/login`→`/recipes` si déjà connecté, logout
 - [x] `/categories` et toutes les pages principales (`/recipes`, `/menu`, `/favorites`, `/profile`,
       `/admin*`, `/search-ingredients`) → 200
-- [ ] `/recipes/new` renvoie toujours 500 (même bug connu que sous Turso/Vercel) — pas diagnostiqué
+- [x] `/recipes/new` renvoie toujours 500 — **diagnostiqué (2026-12-03)** : `components/shared/image-upload.tsx`
+      appelle `createClient()` (Supabase) au rendu, sans condition ; `RecipeForm` affiche toujours
+      `ImageUpload`. Plante dès que `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` sont
+      absentes (aucun `.env.local` dans cet environnement) — pas un bug D1/Workers, c'est le
+      problème d'upload d'images déjà identifié (Storage Supabase, session auth Supabase qui
+      n'existe plus). **Reporté** : fix = proxy serveur avec `SUPABASE_SERVICE_ROLE_KEY`, nécessite
+      les credentials Storage — à faire plus tard, décision explicite de l'utilisateur de ne pas
+      traiter maintenant.
 
 ## Phase CF-3 — Déploiement
 - [ ] `wrangler deploy`, secrets Cloudflare, domaine
