@@ -106,6 +106,26 @@ Voir `tasks/plan.md` pour le contexte complet.
       les credentials Storage — à faire plus tard, décision explicite de l'utilisateur de ne pas
       traiter maintenant.
 
+## Migration des vraies données Supabase → D1 locale (2026-12-03)
+- [x] Connexion en **lecture seule** à Supabase Postgres (`scripts/pg-export.mjs`, `SET SESSION
+      CHARACTERISTICS AS TRANSACTION READ ONLY`, credentials dans `postgres.env` — gitignoré)
+- [x] `scripts/migrate-postgres-to-d1.mjs` : importe categories (5), tags (13), recipes (227),
+      recipe_tags (44) dans la D1 locale (écriture directe dans le fichier sqlite miniflare, pas
+      de risque pour Supabase). Décision actée : comptes utilisateurs et favoris **non migrés**
+      (`created_by` → NULL), tout le monde sera réinvité.
+- [x] Bug trouvé et corrigé en testant avec les vraies données : **D1 limite le nombre de
+      paramètres liés par requête**. Le pattern `recipe_tags rt WHERE rt.recipe_id IN (?,?,?...)`
+      avec un paramètre par recette fonctionnait avec 1-2 recettes de test, cassait avec 227
+      vraies recettes (`too many SQL variables`). Corrigé dans 7 fichiers
+      (`app/(main)/recipes/page.tsx`, `app/(main)/favorites/page.tsx`, `app/api/recipes/route.ts`,
+      `app/api/recipes/favorites/route.ts`, `app/api/recipes/search-by-ingredients/route.ts`,
+      `app/api/menu/favorite/route.ts`, `app/api/menu/generate/route.ts`) en remplaçant le filtre
+      par liste d'ids par un nouvel helper partagé `lib/db/queries.ts#fetchAllTagsByRecipe()` —
+      `recipe_tags` est une petite table, on la charge entière et on groupe en JS plutôt que de
+      filtrer dynamiquement par ids.
+- [x] Revérifié avec les vraies données après le fix : `/recipes`, `/favorites`, `/menu`,
+      recherche par ingrédients, génération de menu → 200, tags correctement associés.
+
 ## Phase CF-3 — Déploiement
 - [ ] `wrangler deploy`, secrets Cloudflare, domaine
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getDb } from "@/lib/db/client";
+import { fetchAllTagsByRecipe } from "@/lib/db/queries";
 import { Button } from "@/components/ui/button";
 import { RecipeList } from "@/components/recipes/recipe-list";
 import { RecipeFilters } from "@/components/recipes/recipe-filters";
@@ -101,23 +102,8 @@ export default async function RecipesPage({
   });
 
   const recipeRows = recipesResult.rows as unknown as Recipe[];
-  const recipeIds = recipeRows.map((r) => r.id);
 
-  const tagsByRecipe = new Map<string, Tag[]>();
-  if (recipeIds.length > 0) {
-    const placeholders = recipeIds.map(() => "?").join(",");
-    const recipeTagsResult = await db.execute({
-      sql: `SELECT rt.recipe_id, t.* FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id
-            WHERE rt.recipe_id IN (${placeholders})`,
-      args: recipeIds,
-    });
-    for (const row of recipeTagsResult.rows) {
-      const { recipe_id, ...tag } = row;
-      const key = recipe_id as string;
-      if (!tagsByRecipe.has(key)) tagsByRecipe.set(key, []);
-      tagsByRecipe.get(key)!.push(tag as unknown as Tag);
-    }
-  }
+  const tagsByRecipe = await fetchAllTagsByRecipe();
 
   const categoryById = new Map((categories ?? []).map((c) => [c.id, c as Category]));
 

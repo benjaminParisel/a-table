@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/db/auth";
 import { getDb } from "@/lib/db/client";
+import { fetchAllTagsByRecipe } from "@/lib/db/queries";
 import { invalidateRecipesCache, getCategories } from "@/lib/cache";
 import { slugify } from "@/lib/utils";
 import { z } from "zod";
@@ -58,9 +59,8 @@ export async function GET(request: NextRequest) {
     args: [...args, limit, (page - 1) * limit],
   });
 
-  const recipeIds = recipesResult.rows.map((r) => r.id as string);
   const [tagsByRecipe, categories] = await Promise.all([
-    fetchTagsByRecipe(recipeIds),
+    fetchAllTagsByRecipe(),
     getCategories(),
   ]);
   const categoryById = new Map((categories ?? []).map((c) => [c.id, c]));
@@ -78,27 +78,6 @@ export async function GET(request: NextRequest) {
     limit,
     totalPages: Math.ceil(count / limit),
   });
-}
-
-async function fetchTagsByRecipe(recipeIds: string[]) {
-  const map = new Map<string, unknown[]>();
-  if (recipeIds.length === 0) return map;
-
-  const placeholders = recipeIds.map(() => "?").join(",");
-  const result = await getDb().execute({
-    sql: `SELECT rt.recipe_id, t.* FROM recipe_tags rt
-          JOIN tags t ON t.id = rt.tag_id
-          WHERE rt.recipe_id IN (${placeholders})`,
-    args: recipeIds,
-  });
-
-  for (const row of result.rows) {
-    const recipeId = row.recipe_id as string;
-    const { recipe_id: _recipeId, ...tag } = row;
-    if (!map.has(recipeId)) map.set(recipeId, []);
-    map.get(recipeId)!.push(tag);
-  }
-  return map;
 }
 
 export async function POST(request: NextRequest) {

@@ -2,8 +2,9 @@ import { Heart } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/db/auth";
 import { getDb } from "@/lib/db/client";
+import { fetchAllTagsByRecipe } from "@/lib/db/queries";
 import { RecipeList } from "@/components/recipes/recipe-list";
-import type { RecipeWithRelations, Category, Tag } from "@/types";
+import type { RecipeWithRelations, Category } from "@/types";
 
 export default async function FavoritesPage() {
   const user = await getUser();
@@ -34,21 +35,7 @@ export default async function FavoritesPage() {
       args: recipeIds,
     });
 
-    const { rows: tagRows } = await db.execute({
-      sql: `SELECT rt.recipe_id as recipe_id, t.* FROM recipe_tags rt
-            JOIN tags t ON t.id = rt.tag_id
-            WHERE rt.recipe_id IN (${placeholders})`,
-      args: recipeIds,
-    });
-    const tagsByRecipe = new Map<string, Tag[]>();
-    for (const row of tagRows) {
-      const recipeId = row.recipe_id as string;
-      const { recipe_id: _recipeId, ...tag } = row;
-      void _recipeId;
-      const list = tagsByRecipe.get(recipeId) ?? [];
-      list.push(tag as unknown as Tag);
-      tagsByRecipe.set(recipeId, list);
-    }
+    const tagsByRecipe = await fetchAllTagsByRecipe();
 
     recipes = recipeRows.map((r) => {
       const category: Category = {

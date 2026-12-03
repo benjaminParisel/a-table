@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/db/auth";
 import { getDb } from "@/lib/db/client";
+import { fetchAllTagsByRecipe } from "@/lib/db/queries";
 import { z } from "zod";
-import type { Category, Tag, RecipeWithRelations } from "@/types";
+import type { Category, RecipeWithRelations } from "@/types";
 
 const favoriteSchema = z.object({
   recipe_id: z.string().uuid(),
@@ -34,18 +35,7 @@ export async function GET() {
       args: recipeIds,
     });
 
-    const tagsResult = await db.execute({
-      sql: `SELECT rt.recipe_id, t.* FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id
-            WHERE rt.recipe_id IN (${placeholders})`,
-      args: recipeIds,
-    });
-    const tagsByRecipe = new Map<string, Tag[]>();
-    for (const row of tagsResult.rows) {
-      const { recipe_id, ...tag } = row;
-      const key = recipe_id as string;
-      if (!tagsByRecipe.has(key)) tagsByRecipe.set(key, []);
-      tagsByRecipe.get(key)!.push(tag as unknown as Tag);
-    }
+    const tagsByRecipe = await fetchAllTagsByRecipe();
 
     const categoriesResult = await db.execute("SELECT * FROM categories");
     const categoryById = new Map(

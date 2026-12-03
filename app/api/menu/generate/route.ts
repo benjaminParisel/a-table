@@ -1,39 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/db/auth";
-import { getDb, type Db } from "@/lib/db/client";
+import { getDb } from "@/lib/db/client";
+import { fetchAllTagsByRecipe } from "@/lib/db/queries";
 import { z } from "zod";
-import type { Category, Tag, RecipeWithRelations } from "@/types";
+import type { Category, RecipeWithRelations } from "@/types";
 
 const menuSchema = z.object({
   categories: z.array(z.string()).min(1),
   count: z.number().min(1).max(5).default(1),
 });
-
-async function fetchTagsByRecipe(
-  db: Db,
-  recipeIds: string[]
-): Promise<Map<string, Tag[]>> {
-  const map = new Map<string, Tag[]>();
-  if (recipeIds.length === 0) return map;
-
-  const placeholders = recipeIds.map(() => "?").join(",");
-  const { rows } = await db.execute({
-    sql: `SELECT rt.recipe_id as recipe_id, t.* FROM recipe_tags rt
-          JOIN tags t ON t.id = rt.tag_id
-          WHERE rt.recipe_id IN (${placeholders})`,
-    args: recipeIds,
-  });
-
-  for (const row of rows) {
-    const recipeId = row.recipe_id as string;
-    const { recipe_id: _recipeId, ...tag } = row;
-    void _recipeId;
-    const list = map.get(recipeId) ?? [];
-    list.push(tag as unknown as Tag);
-    map.set(recipeId, list);
-  }
-  return map;
-}
 
 export async function POST(request: NextRequest) {
   const user = await getUser();
@@ -64,6 +39,7 @@ export async function POST(request: NextRequest) {
 
     // Fetch all recipes for each category once
     const recipesByCategory = new Map<string, RecipeWithRelations[]>();
+    const tagsByRecipe = await fetchAllTagsByRecipe();
 
     for (const category of categories) {
       const { rows: recipeRows } = await db.execute({
@@ -72,9 +48,6 @@ export async function POST(request: NextRequest) {
       });
 
       if (recipeRows.length === 0) continue;
-
-      const recipeIds = recipeRows.map((r) => r.id as string);
-      const tagsByRecipe = await fetchTagsByRecipe(db, recipeIds);
 
       const transformedRecipes: RecipeWithRelations[] = recipeRows.map((r) => ({
         ...(r as unknown as RecipeWithRelations),

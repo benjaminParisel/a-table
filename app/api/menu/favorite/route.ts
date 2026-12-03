@@ -1,38 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUser } from "@/lib/db/auth";
-import { getDb, type Db } from "@/lib/db/client";
+import { getDb } from "@/lib/db/client";
+import { fetchAllTagsByRecipe } from "@/lib/db/queries";
 import { z } from "zod";
-import type { Category, Tag, FavoriteMenuWithRecipes, RecipeWithRelations } from "@/types";
+import type { Category, FavoriteMenuWithRecipes, RecipeWithRelations } from "@/types";
 
 const favoriteSchema = z.object({
   recipe_ids: z.array(z.string().uuid()).min(1),
 });
-
-async function fetchTagsByRecipe(
-  db: Db,
-  recipeIds: string[]
-): Promise<Map<string, Tag[]>> {
-  const map = new Map<string, Tag[]>();
-  if (recipeIds.length === 0) return map;
-
-  const placeholders = recipeIds.map(() => "?").join(",");
-  const { rows } = await db.execute({
-    sql: `SELECT rt.recipe_id as recipe_id, t.* FROM recipe_tags rt
-          JOIN tags t ON t.id = rt.tag_id
-          WHERE rt.recipe_id IN (${placeholders})`,
-    args: recipeIds,
-  });
-
-  for (const row of rows) {
-    const recipeId = row.recipe_id as string;
-    const { recipe_id: _recipeId, ...tag } = row;
-    void _recipeId;
-    const list = map.get(recipeId) ?? [];
-    list.push(tag as unknown as Tag);
-    map.set(recipeId, list);
-  }
-  return map;
-}
 
 export async function GET() {
   const user = await getUser();
@@ -65,7 +40,7 @@ export async function GET() {
       args: recipeIds,
     });
 
-    const tagsByRecipe = await fetchTagsByRecipe(db, recipeIds);
+    const tagsByRecipe = await fetchAllTagsByRecipe();
     const recipeById = new Map(
       recipeRows.map((row) => {
         const { cat_id, cat_name, cat_slug, cat_display_order, cat_created_at, ...r } = row;
