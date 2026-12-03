@@ -1,7 +1,7 @@
 -- ======================
--- À Table ! — Schéma Turso (libSQL)
+-- À Table ! — Schéma Cloudflare D1 (SQLite)
 -- Remplace supabase/schema.sql. Pas de RLS : les règles d'accès
--- ("connecté", "admin", "propriétaire") sont appliquées en code (lib/turso/auth.ts
+-- ("connecté", "admin", "propriétaire") sont appliquées en code (lib/db/auth.ts
 -- et les routes API), cf. tasks/plan.md.
 -- ======================
 

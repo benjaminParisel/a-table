@@ -46,11 +46,9 @@ Voir `tasks/plan.md` pour le contexte complet.
 - [x] `/recipes/new` renvoie 500 — diagnostiqué (voir note sous Phase CF-2/vérif Workers), reporté
 - [ ] Exécution migration des données réelles (besoin des creds Supabase prod)
 
-## Phase 4 — Cutover
-- [ ] Retirer `@supabase/ssr`, `@supabase/supabase-js`, `lib/supabase/*`
-- [ ] `.env.example` → variables Turso
-- [ ] Vérifier le sort de `app/api/cron/keep-alive`
-- [ ] Mettre à jour `CLAUDE.md`
+## Phase 4 — Cutover (obsolète, remplacée par CF-4 ci-dessous)
+- Décision mise à jour suite au pivot Turso→Cloudflare : `lib/supabase/*` est **gardé**
+  (Storage uniquement, pas DB/Auth) — voir CF-4 pour le détail à jour.
 
 ## Phase 5 — Sécurité (checkpoint final)
 - [ ] Revue ciblée cookies / rotation session / rate limiting / tokens d'invite / paramétrage SQL
@@ -129,7 +127,24 @@ Voir `tasks/plan.md` pour le contexte complet.
 ## Phase CF-3 — Déploiement
 - [ ] `wrangler deploy`, secrets Cloudflare, domaine
 
-## Phase CF-4 — Cutover final
-- [ ] Retirer `@libsql/client`, `lib/turso/*`, `scripts/turso-*`
-- [ ] Mettre à jour `CLAUDE.md`
+## Phase CF-4 — Cutover final (2026-12-03, avant tout déploiement réel)
+- [x] Retiré `@libsql/client` (plus aucune référence dans le code), `lib/turso/*`
+      (schema.sql déplacé vers `lib/db/schema.sql`, client.ts/auth.ts/proxy.ts supprimés —
+      tout était déjà mort depuis CF-2), `scripts/turso-apply-schema.mjs`,
+      `scripts/verify-phase0.mjs`, `scripts/poc-turso-auth.mjs`
+- [x] `scripts/migrate-postgres-to-d1.mjs` réécrit sans `@libsql/client`, utilise
+      `node:sqlite` (`DatabaseSync`, stable depuis Node 22.5+) pour écrire dans le fichier
+      D1 local — revérifié, réimporte les mêmes données (227 recettes, 13 tags, 5 catégories, 44 liaisons)
+- [x] `.env.example` mis à jour : plus de section Supabase DB/Auth (D1 = binding Cloudflare,
+      aucune variable requise), section Supabase recentrée "Storage uniquement" (upload cassé,
+      voir plus haut), rien à ajouter pour D1 côté `.env` (config vit dans `wrangler.jsonc`)
+- [x] `CLAUDE.md` mis à jour : stack réelle (Cloudflare Workers + D1, auth maison, Next.js épinglé
+      16.4.6 + raison), structure du projet actualisée (`lib/db/*`, `lib/supabase/` = Storage
+      seulement), limite de paramètres D1 documentée comme pattern à éviter
+- [x] Vérifié après coup : `tsc` clean, `pnpm dev` fonctionne toujours (login, `/recipes`, `/menu`),
+      schéma s'applique depuis son nouveau chemin (`lib/db/schema.sql`)
 - [ ] Déséping Next.js de `16.4.6` dès qu'`@opennextjs/cloudflare` corrige #1530
+- [ ] `app/api/cron/keep-alive` : toujours en place, dépend encore de `lib/supabase/server.ts`
+      (Storage) — son sort reste lié au fix de l'upload d'images, pas traité ici
+- [ ] Reste volontairement non fait avant un vrai déploiement (CF-3) : schéma + données sur la
+      vraie D1 distante (actuellement vide), premier admin, `wrangler deploy`, secrets/domaine

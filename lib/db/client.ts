@@ -25,8 +25,6 @@ async function runOne(query: Query): Promise<ExecuteResult> {
   };
 }
 
-// Même forme d'appel que l'ancien client libSQL (lib/turso/client.ts) pour
-// minimiser le diff du portage CF-2 : getDb().execute(...)/.batch([...]).
 export type Db = ReturnType<typeof getDb>;
 
 export function getDb() {
