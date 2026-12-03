@@ -14,5 +14,11 @@
       "database_name": "a-table-dev",
       "database_id": "c39eb6c4-4146-4a31-9239-35a797bdf1de"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "RECIPE_IMAGES",
+      "bucket_name": "a-table-recipe-images"
+    }
   ]
 }

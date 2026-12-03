@@ -1,16 +1,8 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "*.supabase.co",
-        pathname: "/storage/v1/object/public/**",
-      },
-    ],
-  },
-};
+// Les images de recettes sont servies par notre propre app (/api/images/...),
+// même origine : pas besoin de remotePatterns.
+const nextConfig: NextConfig = {};
 
 export default nextConfig;
 

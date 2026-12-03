@@ -9,13 +9,7 @@
     "start": "next start",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
-    "lint": "next lint",
-    "supabase:start": "npx supabase start",
-    "supabase:stop": "npx supabase stop",
-    "supabase:status": "npx supabase status",
-    "supabase:db:reset": "npx supabase db reset",
-    "supabase:db:push": "npx supabase db push",
-    "supabase:gen:types": "npx supabase gen types typescript --local > types/database.ts"
+    "lint": "next lint"
   },
   "packageManager": "pnpm@10.25.0",
   "dependencies": {
@@ -29,8 +23,6 @@
     "@radix-ui/react-separator": "^1.1.8",
     "@radix-ui/react-slider": "^1.3.6",
     "@radix-ui/react-slot": "^1.2.4",
-    "@supabase/ssr": "^0.8.0",
-    "@supabase/supabase-js": "^2.87.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "groq-sdk": "^0.37.0",

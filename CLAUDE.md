@@ -5,8 +5,9 @@
 - Next.js 16.4.6 (épinglé — voir note ci-dessous) + React 19 + TypeScript
 - Tailwind CSS 4
 - Cloudflare Workers (via `@opennextjs/cloudflare`) + Cloudflare D1 (SQLite) pour la base
+  + Cloudflare R2 pour le stockage des images de recettes
 - Authentification maison (`lib/db/auth.ts` : scrypt, sessions en DB, rate limiting) — pas de service tiers
-- Supabase Storage uniquement, pour les images de recettes (actuellement cassé, voir `tasks/todo.md`)
+- Aucune dépendance à Supabase (entièrement retiré — voir Historique)
 - shadcn/ui components
 - Icônes: Lucide React
 - Groq (llama-3.3-70b) pour l'extraction de recette depuis un document importé
@@ -18,10 +19,11 @@
 ## Historique
 
 Le projet a migré de Supabase (Postgres + Auth + Storage) vers Cloudflare
-Workers + D1 pour la base et l'auth. Voir `tasks/plan.md`/`tasks/todo.md` pour
-le détail de la migration, les bugs trouvés en route et les décisions prises.
-Le dossier `supabase/` (schema.sql, migrations) reste comme référence
-historique du schéma d'origine, il n'est plus utilisé par l'app.
+Workers + D1 (base/auth) + R2 (stockage d'images) — plus aucune dépendance à
+Supabase. Voir `tasks/plan.md`/`tasks/todo.md` pour le détail de la migration,
+les bugs trouvés en route et les décisions prises. Le dossier `supabase/`
+(schema.sql, migrations) reste comme référence historique du schéma d'origine,
+il n'est plus utilisé par l'app.
 
 ## Patterns à suivre
 
@@ -78,7 +80,6 @@ components/
 lib/
 ├── db/           # Client D1 (client.ts), auth maison (auth.ts), schéma (schema.sql),
 │                 # helpers de requêtes partagés (queries.ts)
-├── supabase/     # Client Supabase — Storage uniquement désormais
 ├── cache.ts      # Utilitaires de cache
 ├── utils.ts      # Fonctions utilitaires
 types/
@@ -87,6 +88,18 @@ supabase/         # Référence historique (schéma Postgres d'origine), plus ut
 ├── schema.sql
 └── migrations/
 scripts/
-├── pg-export.mjs              # Connexion lecture seule à l'ancienne base Supabase
-└── migrate-postgres-to-d1.mjs # Migration ponctuelle des données vers D1 (node:sqlite)
+├── pg-export.mjs               # Connexion lecture seule à l'ancienne base Supabase
+├── migrate-postgres-to-d1.mjs  # Migration ponctuelle des données vers D1 (node:sqlite)
+└── migrate-images-to-r2.mjs    # Migration ponctuelle des images Supabase Storage → R2
 ```
+
+## Images de recettes (R2)
+
+- Upload : `app/api/upload/route.ts` (POST file / DELETE url) — côté serveur,
+  via le binding R2 `RECIPE_IMAGES` (`wrangler.jsonc`). Le navigateur ne touche
+  jamais directement R2.
+- Affichage : `app/api/images/[...key]/route.ts` — sert l'objet R2 avec son
+  Content-Type, cache immuable (clé horodatée, jamais réutilisée).
+- `recipes.image_url` stocke un chemin relatif (`/api/images/...`), pas une URL
+  absolue — fonctionne sans config `next/image` (`remotePatterns`), quel que
+  soit le domaine (dev, preview, prod).

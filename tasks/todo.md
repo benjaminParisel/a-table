@@ -103,17 +103,33 @@ Voir `tasks/plan.md` pour le contexte complet.
       n'existe plus).
 
 ## Fix upload d'images (2026-12-03)
-- [x] `app/api/upload/route.ts` : nouvelle route serveur (POST upload / DELETE remove) qui utilise
-      `createAdminClient()` (service role key, `lib/supabase/server.ts`) — le navigateur n'a plus
-      jamais besoin d'une session Supabase. Auth vérifiée via `getUser()` (notre propre session D1).
-- [x] `components/shared/image-upload.tsx` : ne touche plus Supabase directement, poste vers
-      `/api/upload` (FormData pour l'upload, JSON `{url}` pour la suppression)
-- [x] `lib/supabase/client.ts` supprimé (devenu totalement mort, plus aucun consommateur)
-- [x] Vérifié : `/recipes/new` et `/recipes/[id]/edit` → 200 (la page ne plante plus). L'appel
-      `/api/upload` lui-même échoue proprement en 500 isolé dans cet environnement (pas de vraies
-      credentials Supabase Storage configurées ici) — comportement attendu, pas un crash de page.
-      Un vrai test d'upload nécessite les credentials Storage réelles de l'utilisateur dans son
-      propre `.env.local`.
+- [x] Première passe : proxy serveur avec `createAdminClient()` (Supabase Storage, service role
+      key) — fonctionnait mais dépendait encore de Supabase pour le stockage.
+
+## Stockage d'images → Cloudflare R2, suppression complète de Supabase (2026-12-03)
+- [x] Binding R2 `RECIPE_IMAGES` dans `wrangler.jsonc` (bucket `a-table-recipe-images`),
+      `worker-configuration.d.ts` régénéré
+- [x] `app/api/upload/route.ts` réécrit : upload/delete directement sur R2 (`env.RECIPE_IMAGES`),
+      plus aucune trace de Supabase. Retourne un **chemin relatif** (`/api/images/...`), pas une
+      URL absolue — fonctionne sans config `next/image` (`remotePatterns`) quel que soit le domaine.
+- [x] `app/api/images/[...key]/route.ts` : nouvelle route qui sert les objets R2 (public, comme
+      l'était le bucket Supabase d'origine), cache immuable (clé horodatée)
+- [x] **Testé réellement de bout en bout en local** (contrairement à Supabase Storage, pas besoin
+      de credentials externes) : upload d'une vraie image → récupération → comparaison d'octets
+      identique → suppression → 404 après coup. Tout passe.
+- [x] `scripts/migrate-images-to-r2.mjs` : migre les 5 recettes qui avaient une image sur Supabase
+      Storage (URLs publiques, pas besoin de credentials) vers R2 local, met à jour `image_url`
+      dans D1. Vérifié : image de 2,5 Mo re-servie correctement après migration.
+- [x] `next.config.ts` : `images.remotePatterns` (Supabase) supprimé, plus nécessaire
+- [x] Suppression complète du reste de Supabase : `lib/supabase/{client,server,proxy}.ts`,
+      `@supabase/ssr`/`@supabase/supabase-js` (dépendances), scripts `supabase:*` de `package.json`,
+      `types/database.ts` (généré, mort), `app/api/cron/keep-alive` (pingait Supabase, n'a plus de
+      raison d'être), entrée cron correspondante dans `vercel.json`
+- [x] `CLAUDE.md`/`.env.example` mis à jour : plus aucune mention Supabase hors historique
+      (`supabase/` = schéma Postgres d'origine, gardé comme référence, jamais exécuté par l'app)
+- [x] Revérifié après coup : `tsc` clean, aucune référence Supabase restante dans le code actif
+      (hors 3 commentaires historiques inoffensifs), toutes les pages → 200, image migrée affichée
+      correctement sur la fiche recette
 
 ## Migration des vraies données Supabase → D1 locale (2026-12-03)
 - [x] Connexion en **lecture seule** à Supabase Postgres (`scripts/pg-export.mjs`, `SET SESSION
