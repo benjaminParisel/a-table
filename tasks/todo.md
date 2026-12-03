@@ -100,9 +100,20 @@ Voir `tasks/plan.md` pour le contexte complet.
       `ImageUpload`. Plante dès que `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` sont
       absentes (aucun `.env.local` dans cet environnement) — pas un bug D1/Workers, c'est le
       problème d'upload d'images déjà identifié (Storage Supabase, session auth Supabase qui
-      n'existe plus). **Reporté** : fix = proxy serveur avec `SUPABASE_SERVICE_ROLE_KEY`, nécessite
-      les credentials Storage — à faire plus tard, décision explicite de l'utilisateur de ne pas
-      traiter maintenant.
+      n'existe plus).
+
+## Fix upload d'images (2026-12-03)
+- [x] `app/api/upload/route.ts` : nouvelle route serveur (POST upload / DELETE remove) qui utilise
+      `createAdminClient()` (service role key, `lib/supabase/server.ts`) — le navigateur n'a plus
+      jamais besoin d'une session Supabase. Auth vérifiée via `getUser()` (notre propre session D1).
+- [x] `components/shared/image-upload.tsx` : ne touche plus Supabase directement, poste vers
+      `/api/upload` (FormData pour l'upload, JSON `{url}` pour la suppression)
+- [x] `lib/supabase/client.ts` supprimé (devenu totalement mort, plus aucun consommateur)
+- [x] Vérifié : `/recipes/new` et `/recipes/[id]/edit` → 200 (la page ne plante plus). L'appel
+      `/api/upload` lui-même échoue proprement en 500 isolé dans cet environnement (pas de vraies
+      credentials Supabase Storage configurées ici) — comportement attendu, pas un crash de page.
+      Un vrai test d'upload nécessite les credentials Storage réelles de l'utilisateur dans son
+      propre `.env.local`.
 
 ## Migration des vraies données Supabase → D1 locale (2026-12-03)
 - [x] Connexion en **lecture seule** à Supabase Postgres (`scripts/pg-export.mjs`, `SET SESSION

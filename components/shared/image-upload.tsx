@@ -3,7 +3,6 @@
 import { useState, useRef } from "react";
 import Image from "next/image";
 import { Upload, X, Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +16,6 @@ export function ImageUpload({ value, onChange, disabled }: ImageUploadProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const supabase = createClient();
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -39,29 +37,17 @@ export function ImageUpload({ value, onChange, disabled }: ImageUploadProps) {
     setIsUploading(true);
 
     try {
-      // Generate unique filename
-      const fileExt = file.name.split(".").pop();
-      const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
-      const filePath = `recipes/${fileName}`;
+      const formData = new FormData();
+      formData.append("file", file);
 
-      // Upload to Supabase Storage
-      const { error: uploadError } = await supabase.storage
-        .from("recipe-images")
-        .upload(filePath, file, {
-          cacheControl: "3600",
-          upsert: false,
-        });
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const data = (await res.json()) as { url?: string; error?: string };
 
-      if (uploadError) {
-        throw uploadError;
+      if (!res.ok || !data.url) {
+        throw new Error(data.error ?? "Erreur lors de l'upload de l'image");
       }
 
-      // Get public URL
-      const { data: urlData } = supabase.storage
-        .from("recipe-images")
-        .getPublicUrl(filePath);
-
-      onChange(urlData.publicUrl);
+      onChange(data.url);
     } catch (err) {
       console.error("Upload error:", err);
       setError("Erreur lors de l'upload de l'image");
@@ -78,16 +64,11 @@ export function ImageUpload({ value, onChange, disabled }: ImageUploadProps) {
     if (!value) return;
 
     try {
-      // Extract file path from URL
-      const url = new URL(value);
-      const pathParts = url.pathname.split("/");
-      const bucketIndex = pathParts.indexOf("recipe-images");
-      if (bucketIndex !== -1) {
-        const filePath = pathParts.slice(bucketIndex + 1).join("/");
-
-        // Delete from storage
-        await supabase.storage.from("recipe-images").remove([filePath]);
-      }
+      await fetch("/api/upload", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: value }),
+      });
     } catch (err) {
       console.error("Error removing image:", err);
     }
