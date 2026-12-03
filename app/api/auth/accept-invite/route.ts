@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { acceptInvite, signIn } from "@/lib/turso/auth";
+import { acceptInvite, signIn } from "@/lib/db/auth";
 
 const acceptSchema = z.object({
   token: z.string().min(1),

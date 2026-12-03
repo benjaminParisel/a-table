@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUser, hashPassword, verifyPassword } from "@/lib/turso/auth";
-import { getDb } from "@/lib/turso/client";
+import { getUser, hashPassword, verifyPassword } from "@/lib/db/auth";
+import { getDb } from "@/lib/db/client";
 import { z } from "zod";
 
 const passwordSchema = z.object({

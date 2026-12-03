@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUser } from "@/lib/turso/auth";
-import { getDb } from "@/lib/turso/client";
-import type { Client } from "@libsql/client";
+import { getUser } from "@/lib/db/auth";
+import { getDb, type Db } from "@/lib/db/client";
 import { z } from "zod";
 import type { Category, Tag, FavoriteMenuWithRecipes, RecipeWithRelations } from "@/types";
 
@@ -10,7 +9,7 @@ const favoriteSchema = z.object({
 });
 
 async function fetchTagsByRecipe(
-  db: Client,
+  db: Db,
   recipeIds: string[]
 ): Promise<Map<string, Tag[]>> {
   const map = new Map<string, Tag[]>();

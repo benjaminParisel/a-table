@@ -1,5 +1,5 @@
 import { revalidateTag } from "next/cache";
-import { getDb } from "@/lib/turso/client";
+import { getDb } from "@/lib/db/client";
 import type { Category, Tag } from "@/types";
 
 // Cache tags for granular invalidation

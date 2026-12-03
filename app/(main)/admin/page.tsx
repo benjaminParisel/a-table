@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Users, Tags, FolderTree } from "lucide-react";
-import { isAdmin } from "@/lib/turso/auth";
+import { isAdmin } from "@/lib/db/auth";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 export default async function AdminPage() {

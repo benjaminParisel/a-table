@@ -36,7 +36,7 @@ export function InviteUserForm() {
         body: JSON.stringify({ email: trimmedEmail, role }),
       });
 
-      const data = await res.json();
+      const data = (await res.json()) as { error?: string; inviteUrl?: string };
 
       if (!res.ok) {
         throw new Error(data.error || "Erreur lors de la création de l'invitation");
@@ -44,7 +44,7 @@ export function InviteUserForm() {
 
       setEmail("");
       setRole("user");
-      setInviteUrl(data.inviteUrl);
+      setInviteUrl(data.inviteUrl ?? null);
       toast.success("Invitation créée", {
         description: "Transmettez le lien ci-dessous à la personne invitée.",
       });

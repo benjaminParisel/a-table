@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { isAdmin, getUser } from "@/lib/turso/auth";
-import { getDb } from "@/lib/turso/client";
+import { isAdmin, getUser } from "@/lib/db/auth";
+import { getDb } from "@/lib/db/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InviteUserForm } from "@/components/admin/invite-user-form";
 import { UserRoleSelect } from "@/components/admin/user-role-select";

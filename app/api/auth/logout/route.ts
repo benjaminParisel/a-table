@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { signOut } from "@/lib/turso/auth";
+import { signOut } from "@/lib/db/auth";
 
 export async function POST() {
   await signOut();

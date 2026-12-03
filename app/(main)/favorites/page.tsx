@@ -1,7 +1,7 @@
 import { Heart } from "lucide-react";
 import { redirect } from "next/navigation";
-import { getUser } from "@/lib/turso/auth";
-import { getDb } from "@/lib/turso/client";
+import { getUser } from "@/lib/db/auth";
+import { getDb } from "@/lib/db/client";
 import { RecipeList } from "@/components/recipes/recipe-list";
 import type { RecipeWithRelations, Category, Tag } from "@/types";
 

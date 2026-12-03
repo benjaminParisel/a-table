@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdmin } from "@/lib/turso/auth";
-import { getDb } from "@/lib/turso/client";
+import { isAdmin } from "@/lib/db/auth";
+import { getDb } from "@/lib/db/client";
 import { invalidateTagsCache } from "@/lib/cache";
 
 export async function DELETE(

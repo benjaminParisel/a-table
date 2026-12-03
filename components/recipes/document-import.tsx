@@ -33,7 +33,7 @@ export function DocumentImport({ onImport, disabled }: DocumentImportProps) {
         body: formData,
       });
 
-      const result = await response.json();
+      const result = (await response.json()) as { error?: string; data: ExtractedRecipe };
 
       if (!response.ok) {
         throw new Error(result.error || "Erreur lors de l'import");

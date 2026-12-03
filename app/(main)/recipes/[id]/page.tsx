@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft, Clock, Users, Pencil, User } from "lucide-react";
-import { getDb } from "@/lib/turso/client";
+import { getDb } from "@/lib/db/client";
 import { getCategories } from "@/lib/cache";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";

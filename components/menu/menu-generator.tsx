@@ -60,7 +60,7 @@ export function MenuGenerator({ categories }: MenuGeneratorProps) {
         throw new Error("Erreur lors de la génération");
       }
 
-      const data = await res.json();
+      const data = (await res.json()) as { menus: RecipeWithRelations[][] };
       setGeneratedMenus(data.menus);
     } catch {
       setError("Erreur lors de la génération du menu");

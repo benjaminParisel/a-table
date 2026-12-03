@@ -90,11 +90,11 @@ export function RecipeForm({ categories, tags: initialTags, authors, recipe }: R
       });
 
       if (!res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as { error?: string };
         throw new Error(data.error || "Une erreur est survenue");
       }
 
-      const data = await res.json();
+      const data = (await res.json()) as { data: { id: string } };
 
       toast.success(recipe ? "Recette mise à jour" : "Recette créée", {
         description: `"${formData.title}" a été ${recipe ? "mise à jour" : "créée"} avec succès.`,
@@ -158,11 +158,11 @@ export function RecipeForm({ categories, tags: initialTags, authors, recipe }: R
       });
 
       if (!res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as { error?: string };
         throw new Error(data.error || "Erreur lors de la création du tag");
       }
 
-      const { data: newTag } = await res.json();
+      const { data: newTag } = (await res.json()) as { data: Tag };
       setTags((prev) => [...prev, newTag].sort((a, b) => a.name.localeCompare(b.name)));
       setFormData((prev) => ({ ...prev, tag_ids: [...prev.tag_ids, newTag.id] }));
       setNewTagName("");

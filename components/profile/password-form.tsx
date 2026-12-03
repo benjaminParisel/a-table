@@ -43,7 +43,7 @@ export function PasswordForm() {
         setPassword("");
         setConfirmPassword("");
       } else {
-        const data = await res.json();
+        const data = (await res.json()) as { error?: string };
         setMessage({ type: "error", text: data.error || "Erreur lors de la mise à jour" });
       }
     } catch {

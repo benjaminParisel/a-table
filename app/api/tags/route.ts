@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUser } from "@/lib/turso/auth";
-import { getDb } from "@/lib/turso/client";
+import { getUser } from "@/lib/db/auth";
+import { getDb } from "@/lib/db/client";
 import { slugify } from "@/lib/utils";
 import { invalidateTagsCache } from "@/lib/cache";
 import { z } from "zod";

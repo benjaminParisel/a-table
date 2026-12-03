@@ -24,7 +24,7 @@ export function TagsManager() {
     try {
       const res = await fetch("/api/tags");
       if (res.ok) {
-        const { data } = await res.json();
+        const { data } = (await res.json()) as { data: Tag[] };
         setTags(data || []);
       }
     } catch {
@@ -56,11 +56,11 @@ export function TagsManager() {
       });
 
       if (!res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as { error?: string };
         throw new Error(data.error || "Erreur lors de la création du tag");
       }
 
-      const { data: newTag } = await res.json();
+      const { data: newTag } = (await res.json()) as { data: Tag };
       setTags((prev) => [...prev, newTag].sort((a, b) => a.name.localeCompare(b.name)));
       setNewTagName("");
       toast.success("Tag créé", { description: `"${trimmedName}" a été ajouté` });

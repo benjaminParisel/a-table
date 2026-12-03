@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getDb } from "@/lib/turso/client";
+import { getDb } from "@/lib/db/client";
 import { getCategories, getTags } from "@/lib/cache";
 import { RecipeForm } from "@/components/recipes/recipe-form";
 import type { Recipe, Tag } from "@/types";

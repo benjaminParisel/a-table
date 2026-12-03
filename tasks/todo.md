@@ -71,14 +71,33 @@ Voir `tasks/plan.md` pour le contexte complet.
 - [x] Effet de bord noté : types `Response.json()` plus stricts sous Workers (~15 fichiers à corriger)
 
 ## Phase CF-1 — Nouvelle couche d'accès (lib/db/*) + redesign de la gate d'auth
-- [ ] `lib/db/client.ts`, `lib/db/auth.ts` (remplace `lib/turso/client.ts`, `lib/turso/auth.ts`)
-- [ ] **Supprimer `proxy.ts`**, déplacer la gate d'auth dans les layouts/pages concernés
-      (généraliser le pattern déjà présent dans `app/(main)/layout.tsx`)
-- [ ] Corriger les ~15 fichiers avec `res.json()` typé `unknown` (cf effet de bord CF-0)
-- [ ] Adapter les requêtes RETURNING (déjà confirmées compatibles, pas de réécriture nécessaire)
+- [x] `lib/db/client.ts`, `lib/db/auth.ts` (remplace `lib/turso/client.ts`, `lib/turso/auth.ts`) —
+      interface d'appel identique, `foreign_keys` activé par défaut sur D1 (pas besoin du PRAGMA
+      qu'il fallait sur libSQL)
+- [x] **Supprimé `proxy.ts`**, gate d'auth déplacée dans `app/(main)/layout.tsx` (redirect si pas de
+      session) et `app/(auth)/login/page.tsx` (redirect si déjà connecté ; formulaire extrait dans
+      `components/auth/login-form.tsx`)
+- [x] Corrigé les ~25 fichiers avec `res.json()` typé `unknown` (assertions de type explicites)
+- [x] `worker-configuration.d.ts` régénéré avec `wrangler types --env-interface CloudflareEnv`
+      (sinon `env.DB` n'est pas typé — le nom par défaut généré ne correspondait pas à l'interface
+      attendue par `getCloudflareContext()`)
+- [x] Bug trouvé et contourné : régression Next.js 16.5.0 avec `@opennextjs/cloudflare`
+      ([issue #1530](https://github.com/opennextjs/opennextjs-cloudflare/issues/1530), ouverte,
+      non corrigée) — 500 systématique même sans `proxy.ts`. Next.js épinglé en dur à `16.4.6`.
+- [x] RETURNING : confirmé déjà compatible, aucune réécriture nécessaire
 
 ## Phase CF-2 — Repasser les routes/pages
-- [ ] Même périmètre que la Phase 3 Turso, nouvelle cible `lib/db/*`
+- [x] 28 fichiers (routes API + pages) basculés de `@/lib/turso/*` vers `@/lib/db/*` — changement
+      d'import seul, aucune requête SQL modifiée (même interface `execute`/`batch`)
+- [x] 2 fichiers (`menu/favorite`, `menu/generate`) avaient un type `Client` (libSQL) à remplacer
+      par le nouveau type `Db` exporté par `lib/db/client.ts`
+
+## Vérifié bout en bout sous le vrai runtime Workers (`pnpm cf:preview`)
+- [x] Login ok/ko, cookie `Secure/httpOnly/sameSite`, gate page protégée (avec/sans cookie),
+      redirection `/login`→`/recipes` si déjà connecté, logout
+- [x] `/categories` et toutes les pages principales (`/recipes`, `/menu`, `/favorites`, `/profile`,
+      `/admin*`, `/search-ingredients`) → 200
+- [ ] `/recipes/new` renvoie toujours 500 (même bug connu que sous Turso/Vercel) — pas diagnostiqué
 
 ## Phase CF-3 — Déploiement
 - [ ] `wrangler deploy`, secrets Cloudflare, domaine
@@ -86,3 +105,4 @@ Voir `tasks/plan.md` pour le contexte complet.
 ## Phase CF-4 — Cutover final
 - [ ] Retirer `@libsql/client`, `lib/turso/*`, `scripts/turso-*`
 - [ ] Mettre à jour `CLAUDE.md`
+- [ ] Déséping Next.js de `16.4.6` dès qu'`@opennextjs/cloudflare` corrige #1530

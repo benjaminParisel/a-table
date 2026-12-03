@@ -1,4 +1,4 @@
-import { getDb } from "@/lib/turso/client";
+import { getDb } from "@/lib/db/client";
 import { MenuGenerator } from "@/components/menu/menu-generator";
 import type { Category } from "@/types";
 

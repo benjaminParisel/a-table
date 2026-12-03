@@ -44,7 +44,7 @@ export default function AcceptInvitePage({
     });
 
     if (!res.ok) {
-      const { error: message } = await res.json();
+      const { error: message } = (await res.json()) as { error?: string };
       setError(message ?? "Invitation invalide");
       setLoading(false);
       return;

@@ -22,7 +22,7 @@ export function FavoriteMenuDisplay({ onDeleted }: FavoriteMenuDisplayProps) {
     try {
       const res = await fetch("/api/menu/favorite");
       if (res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as { data: FavoriteMenuWithRecipes | null };
         setFavoriteMenu(data.data);
       }
     } catch {
@@ -94,7 +94,7 @@ export function useFavoriteMenu() {
       try {
         const res = await fetch("/api/menu/favorite");
         if (res.ok) {
-          const data = await res.json();
+          const data = (await res.json()) as { data: FavoriteMenuWithRecipes | null };
           if (data.data) {
             setFavoriteRecipeIds(
               data.data.recipes.map((r: { id: string }) => r.id)

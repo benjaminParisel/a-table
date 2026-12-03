@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { signIn } from "@/lib/turso/auth";
+import { signIn } from "@/lib/db/auth";
 
 const loginSchema = z.object({
   email: z.string().email("Email invalide"),

@@ -34,7 +34,7 @@ export function UserPreferencesProvider({ children }: { children: ReactNode }) {
     try {
       const res = await fetch("/api/profile");
       if (res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as { profile?: { show_images?: boolean } };
         if (data.profile) {
           setPreferences({
             showImages: data.profile.show_images ?? true,

@@ -38,7 +38,9 @@ export function ProfileForm({ profile }: ProfileFormProps) {
         }),
       });
 
-      const data = await res.json();
+      const data = (await res.json()) as {
+        error?: string | { message?: string }[];
+      };
 
       if (res.ok) {
         setMessage({ type: "success", text: "Profil mis à jour avec succès" });

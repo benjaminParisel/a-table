@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUser } from "@/lib/turso/auth";
-import { getDb } from "@/lib/turso/client";
+import { getUser } from "@/lib/db/auth";
+import { getDb } from "@/lib/db/client";
 import { z } from "zod";
 import type { Category, Tag, RecipeWithRelations } from "@/types";
 

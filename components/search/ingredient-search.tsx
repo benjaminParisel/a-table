@@ -34,7 +34,7 @@ export function IngredientSearch() {
         throw new Error("Erreur lors de la recherche");
       }
 
-      const data = await res.json();
+      const data = (await res.json()) as { data: IngredientSearchResult[] };
       setResults(data.data || []);
       setHasSearched(true);
     } catch {

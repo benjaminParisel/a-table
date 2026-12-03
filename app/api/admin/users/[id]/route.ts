@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdmin, getUser } from "@/lib/turso/auth";
-import { getDb } from "@/lib/turso/client";
+import { isAdmin, getUser } from "@/lib/db/auth";
+import { getDb } from "@/lib/db/client";
 import { z } from "zod";
 
 const updateRoleSchema = z.object({

@@ -32,7 +32,7 @@ export function UserRoleSelect({ userId, currentRole, isCurrentUser }: UserRoleS
         body: JSON.stringify({ role: newRole }),
       });
 
-      const data = await res.json();
+      const data = (await res.json()) as { error?: string };
 
       if (!res.ok) {
         throw new Error(data.error || "Erreur lors de la modification");

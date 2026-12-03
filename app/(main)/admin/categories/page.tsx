@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { isAdmin } from "@/lib/turso/auth";
-import { getDb } from "@/lib/turso/client";
+import { isAdmin } from "@/lib/db/auth";
+import { getDb } from "@/lib/db/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddCategoryForm } from "@/components/categories/add-category-form";
 import { DeleteCategoryButton } from "@/components/categories/delete-category-button";

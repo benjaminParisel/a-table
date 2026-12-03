@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { getDb } from "@/lib/turso/client";
+import { getDb } from "@/lib/db/client";
 import { Button } from "@/components/ui/button";
 import { RecipeList } from "@/components/recipes/recipe-list";
 import { RecipeFilters } from "@/components/recipes/recipe-filters";

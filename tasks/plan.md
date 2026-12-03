@@ -191,3 +191,63 @@ WEUR), `open-next.config.ts`, `initOpenNextCloudflareForDev()` dans `next.config
 **Note d'environnement** : `wrangler` exige Node >=22.12.0 ; ce poste a Node 20.20.2 par défaut
 (nvm) mais aussi 24.21.0 d'installé — préfixer les commandes wrangler/opennextjs-cloudflare avec
 `export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$PATH"`.
+
+## Phases CF-1 et CF-2 terminées (2026-12-03)
+
+### CF-1 — Nouvelle couche d'accès + gate d'auth
+
+- `lib/db/client.ts` : wrapper autour de `env.DB` (binding D1 via `getCloudflareContext()`),
+  expose `getDb().execute({sql, args})`/`.batch([...])` — **même forme d'appel que l'ancien
+  client libSQL** (`lib/turso/client.ts`), pour que le portage CF-2 ne soit qu'un changement
+  de chemin d'import, pas une réécriture SQL.
+- `lib/db/auth.ts` : copie quasi identique de `lib/turso/auth.ts` (même interface
+  `getUser`/`getProfile`/`isAdmin`/`signIn`/`signOut`/`createInvite`/`acceptInvite`), seul le
+  client sous-jacent change. `node:crypto` `scrypt` et `cookies()` de `next/headers`
+  fonctionnent sans adaptation sous Workers.
+- **`proxy.ts` supprimé** (cassait tout sous Workers, cf. spike CF-0). Gate d'auth déplacée :
+  `app/(main)/layout.tsx` fait `redirect("/login")` si pas de session ; `app/(auth)/login/page.tsx`
+  devient un Server Component qui fait `redirect("/recipes")` si déjà connecté (le formulaire
+  client déplacé dans `components/auth/login-form.tsx`).
+- `worker-configuration.d.ts` régénéré avec `wrangler types --env-interface CloudflareEnv` (le nom
+  par défaut `Env` ne correspond pas à l'interface `CloudflareEnv` que `getCloudflareContext()`
+  attend — sans ce flag, `env.DB` n'est pas typé).
+- Les ~25 erreurs de typage `res.json()` → `unknown` (effet de bord noté en CF-0) corrigées par des
+  assertions de type explicites au point d'appel, pas de changement de comportement runtime.
+
+### CF-2 — Portage des routes/pages
+
+Remplacement mécanique de l'import `@/lib/turso/{client,auth}` → `@/lib/db/{client,auth}` sur les
+28 fichiers consommateurs (routes API + pages) — aucune requête SQL modifiée, grâce à l'interface
+identique de `lib/db/client.ts`. Deux fichiers (`app/api/menu/favorite/route.ts`,
+`app/api/menu/generate/route.ts`) avaient un paramètre typé `Client` (de `@libsql/client`) à
+remplacer par le nouveau type `Db` exporté par `lib/db/client.ts`.
+
+### Bug découvert et contourné : régression Next.js 16.5.0 × OpenNext
+
+Après la suppression de `proxy.ts`, le build Workers renvoyait encore une 500 systématique — mais
+une **erreur différente** de celle du spike CF-0 : `Dynamic require of
+"/.next/server/functions-config-manifest.json" is not supported`. Recherche confirmée : régression
+connue, [opennextjs-cloudflare#1530](https://github.com/opennextjs/opennextjs-cloudflare/issues/1530)
+(ouverte, non corrigée au 2026-12-03) — Next 16.5.0 a ajouté un `getMiddlewareConfig()` synchrone
+non patché par l'adapter OpenNext, qui plante sur workerd. L'auteur du ticket confirme Next 16.4.6
+non affecté. **Next.js épinglé en dur à `16.4.6`** (pas de `^`, pour ne pas re-dériver vers 16.5+ à
+la prochaine install) — à déséping dès qu'une version patchée d'`@opennextjs/cloudflare` sort.
+
+### Vérifié bout en bout sous le vrai runtime Workers (`pnpm cf:preview`, pas juste `next dev`)
+
+Login (ok/ko), cookie `Secure/httpOnly/sameSite`, gate sur page protégée (avec et sans cookie),
+redirection `/login`→`/recipes` si déjà connecté, logout, `/categories`, et toutes les pages
+principales (`/recipes`, `/menu`, `/favorites`, `/profile`, `/admin*`, `/search-ingredients`) → 200.
+
+**Connu restant** : `/recipes/new` renvoie toujours 500 sous Workers (même bug que celui déjà noté
+sous Turso/Vercel, pas encore diagnostiqué).
+
+### Comment lancer en local
+
+- Itération rapide (recommandé pendant le dev) : `pnpm dev` — `next dev` classique, le binding D1
+  local est fourni par `initOpenNextCloudflareForDev()` (déjà appelé dans `next.config.ts`).
+- Validation finale sous le vrai runtime Workers : `export PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$PATH" && pnpm cf:preview`
+  (build complet, plus lent, mais c'est la seule façon de reproduire fidèlement la prod).
+- Les deux pointent vers la même base D1 locale (`a-table-dev`, persistée dans `.wrangler/state/`,
+  gitignorée) — aucun risque pour la prod (Vercel/`main`), aucune ressource Cloudflare réelle n'est
+  provisionnée (ça, c'est CF-3, pas encore commencé).
