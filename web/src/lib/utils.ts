@@ -1,4 +1,10 @@
+import slugifyLib from 'slugify';
+
 export { cn } from 'cn';
+
+export function slugify(text: string): string {
+	return slugifyLib(text, { lower: true, strict: true, locale: 'fr' });
+}
 
 export function formatTime(minutes: number | null): string {
 	if (!minutes) return '-';
