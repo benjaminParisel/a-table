@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
 	import { Button } from '$lib/components/ui/button';
-	import RecipeCard from '$lib/components/recipes/recipe-card.svelte';
+	import RecipeGrid from '$lib/components/recipes/recipe-grid.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -19,13 +19,9 @@
 		</Button>
 	</div>
 
-	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-		{#each data.recipes as recipe (recipe.id)}
-			<RecipeCard
-				{recipe}
-				favorited={data.favoriteIds.has(recipe.id)}
-				showImages={data.user?.show_images ?? false}
-			/>
-		{/each}
-	</div>
+	<RecipeGrid
+		recipes={data.recipes}
+		favoriteIds={data.favoriteIds}
+		showImages={data.user?.show_images ?? false}
+	/>
 </div>
