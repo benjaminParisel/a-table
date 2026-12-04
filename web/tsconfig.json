@@ -1,0 +1,12 @@
+{
+	"extends": "./.svelte-kit/tsconfig.json",
+	"compilerOptions": {
+		"strict": true,
+		"types": ["node", "./worker-configuration.d.ts"],
+		// Les types Workers (worker-configuration.d.ts) redéclarent Request/Response/
+		// WebSocket/etc. différemment de la lib DOM ; sans ça, conflits en cascade.
+		// Même réglage que ../tsconfig.json (app Next.js) pour la même raison.
+		"skipLibCheck": true
+	},
+	"include": ["src", "vite.config.ts", "prettier.config.js", "eslint.config.js"]
+}
