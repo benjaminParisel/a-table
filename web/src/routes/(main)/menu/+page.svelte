@@ -128,7 +128,6 @@
 				<Card.Content class="overflow-hidden">
 					<MenuRecipeGrid
 						recipes={data.favoriteMenu.recipes}
-						favoriteIds={data.favoriteIds}
 						showImages={data.user?.show_images ?? false}
 					/>
 				</Card.Content>
@@ -235,11 +234,7 @@
 								/>
 							</Button>
 						</div>
-						<MenuRecipeGrid
-							recipes={menu}
-							favoriteIds={data.favoriteIds}
-							showImages={data.user?.show_images ?? false}
-						/>
+						<MenuRecipeGrid recipes={menu} showImages={data.user?.show_images ?? false} />
 					</div>
 				{/each}
 			</div>

@@ -19,9 +19,5 @@
 		</Button>
 	</div>
 
-	<RecipeGrid
-		recipes={data.recipes}
-		favoriteIds={data.favoriteIds}
-		showImages={data.user?.show_images ?? false}
-	/>
+	<RecipeGrid recipes={data.recipes} showImages={data.user?.show_images ?? false} />
 </div>

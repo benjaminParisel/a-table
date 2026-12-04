@@ -27,10 +27,6 @@
 				? 's'
 				: ''}
 		</p>
-		<RecipeGrid
-			recipes={data.recipes}
-			favoriteIds={new Set(data.recipes.map((r) => r.id))}
-			showImages={data.user?.show_images ?? false}
-		/>
+		<RecipeGrid recipes={data.recipes} showImages={data.user?.show_images ?? false} />
 	{/if}
 </div>

@@ -96,7 +96,6 @@
 			</h2>
 			<RecipeGrid
 				recipes={results.map((r) => r.recipe)}
-				favoriteIds={data.favoriteIds}
 				showImages={data.user?.show_images ?? false}
 			/>
 		</div>

@@ -7,37 +7,28 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import { formatTime, cn } from '$lib/utils';
+	import { getFavoritesContext } from '$lib/stores/favorites.svelte';
 	import type { RecipeWithRelations } from '$lib/types';
 
 	interface Props {
 		recipe: RecipeWithRelations;
-		favorited: boolean;
 		showImages: boolean;
 		showFavoriteButton?: boolean;
 	}
 
-	let { recipe, favorited, showImages, showFavoriteButton = true }: Props = $props();
+	let { recipe, showImages, showFavoriteButton = true }: Props = $props();
 
-	let isFavorited = $state(favorited);
+	const favorites = getFavoritesContext();
 	let pending = $state(false);
+	const favorited = $derived(favorites.has(recipe.id));
 
-	async function toggleFavorite(e: MouseEvent) {
+	async function handleToggleFavorite(e: MouseEvent) {
 		e.preventDefault();
 		e.stopPropagation();
 		if (pending) return;
-
-		const next = !isFavorited;
-		isFavorited = next; // optimiste
 		pending = true;
 		try {
-			const res = await fetch('/api/favorites', {
-				method: next ? 'POST' : 'DELETE',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ recipe_id: recipe.id })
-			});
-			if (!res.ok) throw new Error();
-		} catch {
-			isFavorited = !next; // revert
+			await favorites.toggle(recipe.id);
 		} finally {
 			pending = false;
 		}
@@ -63,15 +54,15 @@
 					<Button
 						variant="ghost"
 						size="icon"
-						onclick={toggleFavorite}
+						onclick={handleToggleFavorite}
 						class={cn(
 							'absolute top-2 right-2 h-11 w-11 rounded-full bg-background/80 backdrop-blur-sm transition-transform hover:bg-background active:scale-110',
-							isFavorited && 'text-red-500 hover:text-red-600'
+							favorited && 'text-red-500 hover:text-red-600'
 						)}
 					>
-						<Heart class={cn('h-5 w-5', isFavorited && 'fill-current')} />
+						<Heart class={cn('h-5 w-5', favorited && 'fill-current')} />
 						<span class="sr-only">
-							{isFavorited ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+							{favorited ? 'Retirer des favoris' : 'Ajouter aux favoris'}
 						</span>
 					</Button>
 				{/if}
@@ -87,13 +78,13 @@
 					<Button
 						variant="ghost"
 						size="icon"
-						onclick={toggleFavorite}
+						onclick={handleToggleFavorite}
 						class={cn(
 							'h-11 w-11 shrink-0 transition-transform active:scale-110',
-							isFavorited && 'text-red-500 hover:text-red-600'
+							favorited && 'text-red-500 hover:text-red-600'
 						)}
 					>
-						<Heart class={cn('h-5 w-5', isFavorited && 'fill-current')} />
+						<Heart class={cn('h-5 w-5', favorited && 'fill-current')} />
 					</Button>
 				{/if}
 			</div>

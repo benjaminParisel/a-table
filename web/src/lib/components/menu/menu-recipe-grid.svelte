@@ -4,11 +4,10 @@
 
 	interface Props {
 		recipes: RecipeWithRelations[];
-		favoriteIds: Set<string>;
 		showImages: boolean;
 	}
 
-	let { recipes, favoriteIds, showImages }: Props = $props();
+	let { recipes, showImages }: Props = $props();
 </script>
 
 <div class="grid grid-cols-1 gap-x-4 gap-y-8 pb-4 min-[480px]:grid-cols-2 lg:grid-cols-3">
@@ -17,7 +16,7 @@
 			<h3 class="text-center text-sm font-medium text-muted-foreground uppercase">
 				{recipe.category.name}
 			</h3>
-			<RecipeCard {recipe} favorited={favoriteIds.has(recipe.id)} {showImages} />
+			<RecipeCard {recipe} {showImages} />
 		</div>
 	{/each}
 </div>
