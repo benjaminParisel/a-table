@@ -5,7 +5,8 @@ Voir `tasks/plan.md` pour le contexte complet.
 ## Phase 0 — Fondations
 - [x] `lib/turso/client.ts` (client libSQL, fichier local en dev / URL+token en prod)
 - [x] `lib/turso/schema.sql` (users, sessions, login_attempts, invites, categories, tags, recipes, recipe_tags)
-- [ ] Script de migration de données Postgres → Turso (reporté en phase 3, besoin des creds Supabase réelles)
+- [x] Script de migration de données Postgres → Turso (finalement fait vers D1, pas Turso —
+      voir `scripts/migrate-postgres-to-d1.mjs`, 2026-12-03)
 - [x] Vérif : schéma s'applique sur un fichier local, insert de test par table (`scripts/verify-phase0.mjs`)
 
 ## Phase 1 — Auth core
@@ -44,7 +45,7 @@ Voir `tasks/plan.md` pour le contexte complet.
       menu favori create+read) — tout fonctionne. Pages principales (`/recipes`, `/menu`, `/favorites`,
       `/profile`, `/admin*`) renvoient 200.
 - [x] `/recipes/new` renvoie 500 — diagnostiqué (voir note sous Phase CF-2/vérif Workers), reporté
-- [ ] Exécution migration des données réelles (besoin des creds Supabase prod)
+- [x] Exécution migration des données réelles (doublon de la ligne Phase 0 — fait, voir plus bas)
 
 ## Phase 4 — Cutover (obsolète, remplacée par CF-4 ci-dessous)
 - Décision mise à jour suite au pivot Turso→Cloudflare : `lib/supabase/*` est **gardé**
@@ -171,7 +172,7 @@ Voir `tasks/plan.md` pour le contexte complet.
 - [x] Vérifié après coup : `tsc` clean, `pnpm dev` fonctionne toujours (login, `/recipes`, `/menu`),
       schéma s'applique depuis son nouveau chemin (`lib/db/schema.sql`)
 - [ ] Déséping Next.js de `16.4.6` dès qu'`@opennextjs/cloudflare` corrige #1530
-- [ ] `app/api/cron/keep-alive` : toujours en place, dépend encore de `lib/supabase/server.ts`
-      (Storage) — son sort reste lié au fix de l'upload d'images, pas traité ici
+- [x] `app/api/cron/keep-alive` : supprimé (2026-12-03, avec le reste de Supabase) — n'avait plus
+      de raison d'être, Storage a migré vers R2
 - [ ] Reste volontairement non fait avant un vrai déploiement (CF-3) : schéma + données sur la
       vraie D1 distante (actuellement vide), premier admin, `wrangler deploy`, secrets/domaine
