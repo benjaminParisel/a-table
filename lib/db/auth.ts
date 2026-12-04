@@ -39,6 +39,11 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return hash.length === candidate.length && timingSafeEqual(hash, candidate);
 }
 
+// Hash factice (jamais valide) utilisé quand l'email n'existe pas, pour que
+// signIn() prenne le même temps que l'email existe ou non — sinon le scrypt
+// (coûteux) skippé sur un email inconnu permet de les distinguer par timing.
+const DUMMY_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`;
+
 function rowToUser(row: Record<string, unknown>): SessionUser {
   return {
     id: row.id as string,
@@ -92,7 +97,10 @@ export async function signIn(email: string, password: string): Promise<void> {
     args: [email],
   });
   const user = result.rows[0];
-  const ok = user ? await verifyPassword(password, user.password_hash as string) : false;
+  const ok = await verifyPassword(
+    password,
+    user ? (user.password_hash as string) : DUMMY_HASH
+  );
 
   if (!ok) {
     await recordFailedAttempt(email);
