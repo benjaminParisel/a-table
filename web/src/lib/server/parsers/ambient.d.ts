@@ -1,20 +1,6 @@
 // Déclarations ambiantes pour des packages sans types officiels (comme dans le
-// projet Next.js racine, voir `types/word-extractor.d.ts`).
-
-declare module 'pdf-parse/lib/pdf-parse' {
-	interface PdfParseResult {
-		text: string;
-		numpages: number;
-		numrender: number;
-		info: Record<string, unknown>;
-		metadata: unknown;
-		version: string;
-	}
-
-	function pdf(dataBuffer: Buffer, options?: Record<string, unknown>): Promise<PdfParseResult>;
-
-	export default pdf;
-}
+// projet Next.js racine, voir `types/word-extractor.d.ts`). unpdf (PDF) a ses
+// propres types, pas besoin de déclaration ici.
 
 declare module 'word-extractor' {
 	interface Document {

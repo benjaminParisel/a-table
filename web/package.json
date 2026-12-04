@@ -51,9 +51,9 @@
 	"dependencies": {
 		"groq-sdk": "^0.37.0",
 		"mode-watcher": "^1.1.0",
-		"pdf-parse": "1.1.1",
 		"slugify": "^1.6.9",
 		"svelte-sonner": "^1.2.3",
+		"unpdf": "^2.2.3",
 		"word-extractor": "^1.0.4",
 		"zod": "^4.6.7"
 	}
