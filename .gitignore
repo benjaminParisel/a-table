@@ -55,3 +55,6 @@ env.production
 .wrangler
 worker-configuration.d.ts
 .dev.vars
+
+# Worktrees d'agents (outillage local, pas du code projet)
+.claude/worktrees/
