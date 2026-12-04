@@ -10,7 +10,8 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Card from '$lib/components/ui/card';
 	import ImageUpload from '$lib/components/shared/image-upload.svelte';
-	import type { Category, Tag, Recipe } from '$lib/types';
+	import DocumentImport from '$lib/components/recipes/document-import.svelte';
+	import type { Category, Tag, Recipe, ExtractedRecipe } from '$lib/types';
 
 	interface Author {
 		id: string;
@@ -47,6 +48,19 @@
 
 	function toggleTag(tagId: string) {
 		tagIds = tagIds.includes(tagId) ? tagIds.filter((id) => id !== tagId) : [...tagIds, tagId];
+	}
+
+	function handleDocumentImport(data: ExtractedRecipe) {
+		title = data.title || title;
+		description = data.description || description;
+		ingredients = data.ingredients || ingredients;
+		instructions = data.instructions || instructions;
+		prepTime = data.prep_time?.toString() || prepTime;
+		cookTime = data.cook_time?.toString() || cookTime;
+		servings = data.servings?.toString() || servings;
+		toast.success('Document importé', {
+			description: 'Les champs ont été préremplis avec les données extraites.'
+		});
 	}
 
 	async function handleAddTag() {
@@ -129,6 +143,10 @@
 </script>
 
 <form onsubmit={handleSubmit} class="space-y-6">
+	{#if !recipe}
+		<DocumentImport onImport={handleDocumentImport} disabled={loading} />
+	{/if}
+
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Informations générales</Card.Title>
